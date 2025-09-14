@@ -20,8 +20,53 @@ const { player } = Astro.props;
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
 const rating = db.getPlayerRating(parseInt(id!));
 const matches = db.getPlayerMatches(parseInt(id!), 9999); // Alle Spiele laden
-const vsStats = db.getPlayerVsPlayerStats(parseInt(id!));
+const eloHistory = db.getPlayerEloHistory(parseInt(id!));
+// const vsStats = db.getPlayerVsPlayerStats(parseInt(id!));
 db.close();
+
+// ELO-Daten zu den Matches zuordnen
+const eloMap = new Map();
+eloHistory.forEach(elo => {
+  eloMap.set(elo.played_match_id, elo);
+});
+
+// Matches nach Turnieren gruppieren
+interface GroupedMatch {
+  key: string;
+  competition: string;
+  date: Date;
+  matches: any[];
+  totalEloChange: number;
+}
+
+const groupedMatches: GroupedMatch[] = [];
+let currentGroup: GroupedMatch | null = null;
+
+matches.forEach(match => {
+  const matchDate = match.unixTimestamp ? new Date(match.unixTimestamp * 1000) : new Date(match.year || 2020, (match.month || 1) - 1, match.day || 1);
+  const dateKey = `${match.competition_id}-${matchDate.toDateString()}`;
+  
+  if (!currentGroup || currentGroup.key !== dateKey) {
+    currentGroup = {
+      key: dateKey,
+      competition: match.competition_name || `Competition ${match.competition_id}`,
+      date: matchDate,
+      matches: [],
+      totalEloChange: 0
+    };
+    groupedMatches.push(currentGroup);
+  }
+  
+  // ELO-Daten hinzufügen
+  const eloData = eloMap.get(match.played_match_id);
+  match.eloData = eloData;
+  
+  if (eloData && eloData.combined_change) {
+    currentGroup.totalEloChange += eloData.combined_change;
+  }
+  
+  currentGroup.matches.push(match);
+});
 
 // Berechne einige Statistiken
 const totalMatches = matches.length;
@@ -33,7 +78,7 @@ const losses = matches.filter(m => {
   const isPlayerTeam1 = m.p1 === player.id || m.p11 === player.id;
   return isPlayerTeam1 ? m.score1 < m.score2 : m.score2 < m.score1;
 }).length;
-const draws = totalMatches - wins - losses;
+// const draws = totalMatches - wins - losses;
 const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
 ---
 
@@ -137,96 +182,157 @@ const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
       </div>
     </div>
 
-    <!-- All Matches -->
-    {matches.length > 0 && (
-      <div class="bg-white shadow rounded-lg overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-200">
-          <h2 class="text-lg font-medium text-gray-900">Alle Spiele ({matches.length})</h2>
+    <!-- All Matches Grouped by Tournament -->
+    {groupedMatches.length > 0 && (
+      <div class="space-y-6">
+        <div class="bg-white shadow rounded-lg p-6">
+          <h2 class="text-lg font-medium text-gray-900 mb-4">Alle Spiele ({matches.length})</h2>
         </div>
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200">
-            <thead class="bg-gray-50">
-              <tr>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Turnier
-                </th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Gegner
-                </th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Ergebnis
-                </th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Typ
-                </th>
-              </tr>
-            </thead>
-            <tbody class="bg-white divide-y divide-gray-200">
-              {matches.map((match) => {
-                const isPlayerTeam1 = match.p1 === player.id || match.p11 === player.id;
-                const won = isPlayerTeam1 ? match.score1 > match.score2 : match.score2 > match.score1;
-                const lost = isPlayerTeam1 ? match.score1 < match.score2 : match.score2 < match.score1;
-                
-                // Partner und Gegner für Doppel bestimmen
-                let partnerInfo = '';
-                let opponentInfo = '';
-                
-                if (match.type === 1) {
-                  // Einzel
-                  opponentInfo = isPlayerTeam1 ? 
-                    `${match.p2_firstName} ${match.p2_lastName}` : 
-                    `${match.p1_firstName} ${match.p1_lastName}`;
-                } else {
-                  // Doppel
-                  if (isPlayerTeam1) {
-                    // Spieler ist in Team 1
-                    partnerInfo = match.p1 === player.id ? 
-                      `${match.p11_firstName} ${match.p11_lastName}` : 
-                      `${match.p1_firstName} ${match.p1_lastName}`;
-                    opponentInfo = `${match.p2_firstName} ${match.p2_lastName} / ${match.p22_firstName} ${match.p22_lastName}`;
-                  } else {
-                    // Spieler ist in Team 2
-                    partnerInfo = match.p2 === player.id ? 
-                      `${match.p22_firstName} ${match.p22_lastName}` : 
-                      `${match.p2_firstName} ${match.p2_lastName}`;
-                    opponentInfo = `${match.p1_firstName} ${match.p1_lastName} / ${match.p11_firstName} ${match.p11_lastName}`;
-                  }
-                }
-                
-                return (
-                  <tr class={won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {match.competition_name || `Competition ${match.competition_id}`}
-                    </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      <div>
-                        {match.type === 2 && partnerInfo && (
-                          <div class="text-xs text-blue-600 mb-1">
-                            Partner: {partnerInfo}
-                          </div>
-                        )}
-                        <div>vs. {opponentInfo}</div>
-                      </div>
-                    </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
-                      <span class={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                        won ? 'bg-green-100 text-green-800' : 
-                        lost ? 'bg-red-100 text-red-800' : 
-                        'bg-yellow-100 text-yellow-800'
-                      }`}>
-                        {isPlayerTeam1 ? `${match.score1}:${match.score2}` : `${match.score2}:${match.score1}`}
-                        {won ? ' Sieg' : lost ? ' Niederlage' : ' Unentschieden'}
-                      </span>
-                    </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {match.type === 1 ? 'Einzel' : 'Doppel'}
-                    </td>
+
+        {groupedMatches.map((group: GroupedMatch) => (
+          <div class="bg-white shadow rounded-lg overflow-hidden">
+            <!-- Tournament Header -->
+            <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
+              <div class="flex justify-between items-center">
+                <div>
+                  <h3 class="text-md font-semibold text-gray-900">{group.competition}</h3>
+                  <p class="text-sm text-gray-600">{group.date.toLocaleDateString('de-DE')}</p>
+                </div>
+                <div class="text-right">
+                  <div class={`text-sm font-semibold ${
+                    group.totalEloChange > 0 ? 'text-green-600' : 
+                    group.totalEloChange < 0 ? 'text-red-600' : 'text-gray-600'
+                  }`}>
+                    {group.totalEloChange > 0 ? '+' : ''}{group.totalEloChange} ELO
+                  </div>
+                  <div class="text-xs text-gray-500">{group.matches.length} Spiele</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Matches Table -->
+            <div class="overflow-x-auto">
+              <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                  <tr>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Gegner/Partner
+                    </th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Ergebnis
+                    </th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      ELO
+                    </th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Typ
+                    </th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                  {group.matches.map((match: any) => {
+                    const isPlayerTeam1 = match.p1 === player.id || match.p11 === player.id;
+                    const won = isPlayerTeam1 ? match.score1 > match.score2 : match.score2 > match.score1;
+                    const lost = isPlayerTeam1 ? match.score1 < match.score2 : match.score2 < match.score1;
+                    
+                    // Partner und Gegner für Doppel bestimmen
+                    let partnerInfo = { name: '', id: null };
+                    let opponentInfo = [];
+                    
+                    if (match.type === 1) {
+                      // Einzel
+                      if (isPlayerTeam1) {
+                        opponentInfo = [{ name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2 }];
+                      } else {
+                        opponentInfo = [{ name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1 }];
+                      }
+                    } else {
+                      // Doppel
+                      if (isPlayerTeam1) {
+                        // Spieler ist in Team 1
+                        if (match.p1 === player.id) {
+                          partnerInfo = { name: `${match.p11_firstName} ${match.p11_lastName}`, id: match.p11 };
+                        } else {
+                          partnerInfo = { name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1 };
+                        }
+                        opponentInfo = [
+                          { name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2 },
+                          { name: `${match.p22_firstName} ${match.p22_lastName}`, id: match.p22 }
+                        ];
+                      } else {
+                        // Spieler ist in Team 2
+                        if (match.p2 === player.id) {
+                          partnerInfo = { name: `${match.p22_firstName} ${match.p22_lastName}`, id: match.p22 };
+                        } else {
+                          partnerInfo = { name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2 };
+                        }
+                        opponentInfo = [
+                          { name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1 },
+                          { name: `${match.p11_firstName} ${match.p11_lastName}`, id: match.p11 }
+                        ];
+                      }
+                    }
+                    
+                    return (
+                      <tr class={won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}>
+                        <td class="px-4 py-3 text-sm text-gray-900">
+                          <div>
+                            {match.type === 2 && partnerInfo.name && (
+                              <div class="text-xs text-blue-600 mb-1">
+                                Partner: <a href={`/players/${partnerInfo.id}/`} class="hover:underline font-medium">{partnerInfo.name}</a>
+                              </div>
+                            )}
+                            <div class="flex flex-wrap gap-1">
+                              <span class="text-gray-600">vs.</span>
+                              {opponentInfo.map((opponent, idx) => (
+                                <span>
+                                  <a href={`/players/${opponent.id}/`} class="text-gray-900 hover:text-blue-600 hover:underline font-medium">
+                                    {opponent.name}
+                                  </a>
+                                  {idx < opponentInfo.length - 1 && <span class="text-gray-500 mx-1">/</span>}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                          <span class={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                            won ? 'bg-green-100 text-green-800' : 
+                            lost ? 'bg-red-100 text-red-800' : 
+                            'bg-yellow-100 text-yellow-800'
+                          }`}>
+                            {isPlayerTeam1 ? `${match.score1}:${match.score2}` : `${match.score2}:${match.score1}`}
+                            {won ? ' Sieg' : lost ? ' Niederlage' : ' Unentschieden'}
+                          </span>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap text-sm">
+                          {match.eloData ? (
+                            <div>
+                              <div class="font-medium text-gray-900">
+                                {Math.round(match.eloData.combined_rating || 1500)}
+                              </div>
+                              <div class={`text-xs ${
+                                (match.eloData.combined_change || 0) > 0 ? 'text-green-600' : 
+                                (match.eloData.combined_change || 0) < 0 ? 'text-red-600' : 'text-gray-500'
+                              }`}>
+                                {(match.eloData.combined_change || 0) > 0 ? '+' : ''}{Math.round(match.eloData.combined_change || 0)}
+                              </div>
+                            </div>
+                          ) : (
+                            <div class="text-gray-400">-</div>
+                          )}
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {match.type === 1 ? 'Einzel' : 'Doppel'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
       </div>
     )}
 

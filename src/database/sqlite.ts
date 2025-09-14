@@ -113,10 +113,13 @@ export class KickerEloDatabase {
         m.*,
         c.name as competition_name,
         c.type as competition_type,
+        c.unixTimestamp,
+        c.year, c.month, c.day,
         p1.firstName as p1_firstName, p1.lastName as p1_lastName,
         p2.firstName as p2_firstName, p2.lastName as p2_lastName,
         p11.firstName as p11_firstName, p11.lastName as p11_lastName,
-        p22.firstName as p22_firstName, p22.lastName as p22_lastName
+        p22.firstName as p22_firstName, p22.lastName as p22_lastName,
+        pm.id as played_match_id
       FROM matches m
       JOIN competitions c ON m.competition_id = c.id
       JOIN played_matches pm ON m.id = pm.match_id
@@ -130,6 +133,25 @@ export class KickerEloDatabase {
     `);
     
     return stmt.all(playerId, limit);
+  }
+
+  getPlayerEloHistory(playerId: number): any[] {
+    const stmt = this.db.prepare(`
+      SELECT 
+        pm.match_id,
+        pm.id as played_match_id,
+        ec.rating as combined_rating,
+        ec.change as combined_change,
+        es.rating as separate_rating,
+        es.change as separate_change
+      FROM played_matches pm
+      LEFT JOIN elo_combined ec ON pm.id = ec.played_match_id
+      LEFT JOIN elo_separate es ON pm.id = es.played_match_id
+      WHERE pm.player_id = ?
+      ORDER BY pm.id
+    `);
+    
+    return stmt.all(playerId);
   }
 
   // Statistics
