@@ -4,9 +4,24 @@ import { KickerEloDatabase } from '../database/sqlite';
 
 // Lade Daten zur Build-Zeit
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
-const ranking = db.getRanking('combined', 50);
+const combinedRanking = db.getRanking('combined', 100);
+const singleRanking = db.getRanking('single', 100);
+const doubleRanking = db.getRanking('double', 100);
 const stats = db.getStats();
 db.close();
+
+// Erstelle eine erweiterte Ranking-Liste mit allen ELO-Typen
+const extendedRanking = combinedRanking.map(entry => {
+  const singleEntry = singleRanking.find(s => s.player.id === entry.player.id);
+  const doubleEntry = doubleRanking.find(d => d.player.id === entry.player.id);
+  
+  return {
+    ...entry,
+    singleRating: singleEntry?.rating || 1500,
+    doubleRating: doubleEntry?.rating || 1500,
+    combinedRating: entry.rating
+  };
+});
 ---
 
 <Layout title="Kicker ELO Rankings">
@@ -75,40 +90,68 @@ db.close();
     <!-- Rankings Table -->
     <div class="bg-white shadow rounded-lg overflow-hidden">
       <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-lg font-medium text-gray-900">Top 50 Spieler</h2>
+        <div class="flex justify-between items-center">
+          <h2 class="text-lg font-medium text-gray-900">Spieler Rankings</h2>
+          <div class="flex items-center space-x-4">
+            <label for="sortBy" class="text-sm font-medium text-gray-700">Sortieren nach:</label>
+            <select id="sortBy" class="border border-gray-300 rounded-md px-3 py-1 text-sm">
+              <option value="combined">Combined ELO</option>
+              <option value="single">Einzel ELO</option>
+              <option value="double">Doppel ELO</option>
+              <option value="winRate">Siegrate</option>
+              <option value="matchesLast12Months">Spiele (12 Monate)</option>
+            </select>
+          </div>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-gray-200">
           <thead class="bg-gray-50">
             <tr>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="rank">
                 Rang
+                <span class="ml-1 text-gray-400">↕</span>
               </th>
               <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Spieler
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                ELO Rating
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="combined">
+                Combined ELO
+                <span class="ml-1 text-gray-400">↕</span>
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Spiele
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="single">
+                Einzel ELO
+                <span class="ml-1 text-gray-400">↕</span>
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="double">
+                Doppel ELO
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="matchCount">
+                Spiele (Total)
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="matchesLast12Months">
+                Spiele (12M)
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="winRate">
                 Siegrate
+                <span class="ml-1 text-gray-400">↕</span>
               </th>
             </tr>
           </thead>
-          <tbody class="bg-white divide-y divide-gray-200">
-            {ranking.map((entry, index) => (
-              <tr class={index < 3 ? 'bg-yellow-50' : ''}>
+          <tbody id="rankingTableBody" class="bg-white divide-y divide-gray-200">
+            {extendedRanking.map((entry, index) => (
+              <tr class={index < 3 ? 'bg-yellow-50' : ''} data-player-id={entry.player.id}>
                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                   <div class="flex items-center">
+                    <span class="rank-number">#{entry.rank}</span>
                     {entry.rank <= 3 && (
-                      <span class="mr-2 text-lg">
+                      <span class="ml-2 text-lg">
                         {entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}
                       </span>
                     )}
-                    #{entry.rank}
                   </div>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">
@@ -117,22 +160,35 @@ db.close();
                   </a>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">
-                  <div class="text-sm font-semibold text-gray-900">
-                    {Math.round(entry.rating)}
+                  <div class="text-sm font-semibold text-gray-900 combined-rating">
+                    {Math.round(entry.combinedRating)}
                   </div>
                 </td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                <td class="px-6 py-4 whitespace-nowrap">
+                  <div class="text-sm text-gray-900 single-rating">
+                    {Math.round(entry.singleRating)}
+                  </div>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap">
+                  <div class="text-sm text-gray-900 double-rating">
+                    {Math.round(entry.doubleRating)}
+                  </div>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 match-count">
                   {entry.matchCount}
                 </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 matches-12m">
+                  {entry.matchesLast12Months}
+                </td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  <div class="flex items-center">
+                  <div class="flex items-center win-rate-container">
                     <div class="w-16 bg-gray-200 rounded-full h-2 mr-2">
                       <div 
                         class="bg-green-500 h-2 rounded-full" 
                         style={`width: ${Math.min(100, entry.winRate)}%`}
                       ></div>
                     </div>
-                    {entry.winRate.toFixed(1)}%
+                    <span class="win-rate">{entry.winRate.toFixed(1)}%</span>
                   </div>
                 </td>
               </tr>
@@ -141,5 +197,139 @@ db.close();
         </table>
       </div>
     </div>
+
+    <!-- JavaScript für Sortierung -->
+    <script is:inline define:vars={{ extendedRanking }}>
+      document.addEventListener('DOMContentLoaded', function() {
+        let currentData = [...extendedRanking];
+        let currentSort = 'combined';
+        let sortDirection = 'desc';
+        
+        const sortSelect = document.getElementById('sortBy');
+        const tableBody = document.getElementById('rankingTableBody');
+        
+        function updateRanks(data) {
+          data.forEach((entry, index) => {
+            entry.rank = index + 1;
+          });
+        }
+        
+        function renderTable(data) {
+          updateRanks(data);
+          
+          tableBody.innerHTML = data.map((entry, index) => `
+            <tr class="${index < 3 ? 'bg-yellow-50' : ''}" data-player-id="${entry.player.id}">
+              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                <div class="flex items-center">
+                  <span class="rank-number">#${entry.rank}</span>
+                  ${entry.rank <= 3 ? `
+                    <span class="ml-2 text-lg">
+                      ${entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}
+                    </span>
+                  ` : ''}
+                </div>
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap">
+                <a href="/players/${entry.player.id}" class="text-sm font-medium text-blue-600 hover:text-blue-800">
+                  ${entry.player.firstName} ${entry.player.lastName}
+                </a>
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap">
+                <div class="text-sm font-semibold text-gray-900 combined-rating">
+                  ${Math.round(entry.combinedRating)}
+                </div>
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap">
+                <div class="text-sm text-gray-900 single-rating">
+                  ${Math.round(entry.singleRating)}
+                </div>
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap">
+                <div class="text-sm text-gray-900 double-rating">
+                  ${Math.round(entry.doubleRating)}
+                </div>
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 match-count">
+                ${entry.matchCount}
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 matches-12m">
+                ${entry.matchesLast12Months}
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                <div class="flex items-center win-rate-container">
+                  <div class="w-16 bg-gray-200 rounded-full h-2 mr-2">
+                    <div 
+                      class="bg-green-500 h-2 rounded-full" 
+                      style="width: ${Math.min(100, entry.winRate)}%"
+                    ></div>
+                  </div>
+                  <span class="win-rate">${entry.winRate.toFixed(1)}%</span>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
+        
+        function sortData(sortBy) {
+          let sortedData = [...currentData];
+          
+          sortedData.sort((a, b) => {
+            let valueA, valueB;
+            
+            switch (sortBy) {
+              case 'combined':
+                valueA = a.combinedRating;
+                valueB = b.combinedRating;
+                break;
+              case 'single':
+                valueA = a.singleRating;
+                valueB = b.singleRating;
+                break;
+              case 'double':
+                valueA = a.doubleRating;
+                valueB = b.doubleRating;
+                break;
+              case 'winRate':
+                valueA = a.winRate;
+                valueB = b.winRate;
+                break;
+              case 'matchesLast12Months':
+                valueA = a.matchesLast12Months;
+                valueB = b.matchesLast12Months;
+                break;
+              default:
+                valueA = a.combinedRating;
+                valueB = b.combinedRating;
+            }
+            
+            // Für ELO und Statistiken: höhere Werte zuerst (desc)
+            return valueB - valueA;
+          });
+          
+          return sortedData;
+        }
+        
+        // Event Listener für Dropdown
+        sortSelect.addEventListener('change', function() {
+          currentSort = this.value;
+          const sortedData = sortData(currentSort);
+          renderTable(sortedData);
+        });
+        
+        // Event Listener für Spalten-Header
+        document.querySelectorAll('th[data-sort]').forEach(header => {
+          header.addEventListener('click', function() {
+            const sortBy = this.dataset.sort;
+            currentSort = sortBy;
+            sortSelect.value = sortBy;
+            const sortedData = sortData(currentSort);
+            renderTable(sortedData);
+          });
+        });
+        
+        // Initial render
+        renderTable(currentData);
+      });
+    </script>
   </div>
 </Layout>

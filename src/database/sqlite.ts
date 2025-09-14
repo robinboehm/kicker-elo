@@ -39,6 +39,9 @@ export class KickerEloDatabase {
 
   // Rankings
   getRanking(type: 'single' | 'double' | 'combined' = 'combined', limit = 100): RankingEntry[] {
+    // Berechne Zeitstempel für 12 Monate zurück
+    const twelveMonthsAgo = Math.floor(Date.now() / 1000) - (365 * 24 * 60 * 60);
+    
     const stmt = this.db.prepare(`
       SELECT 
         p.id, p.firstName, p.lastName,
@@ -54,18 +57,20 @@ export class KickerEloDatabase {
           WHEN (m.p2 = p.id OR m.p22 = p.id) AND m.score2 < m.score1 THEN 1
           ELSE 0
         END) as lossCount,
-        SUM(CASE WHEN m.score1 = m.score2 THEN 1 ELSE 0 END) as drawCount
+        SUM(CASE WHEN m.score1 = m.score2 THEN 1 ELSE 0 END) as drawCount,
+        COUNT(CASE WHEN c.unixTimestamp >= ? THEN 1 END) as matchesLast12Months
       FROM players p
       LEFT JOIN elo_current ec ON p.id = ec.player_id
       LEFT JOIN played_matches pm ON p.id = pm.player_id
       LEFT JOIN matches m ON pm.match_id = m.id
+      LEFT JOIN competitions c ON m.competition_id = c.id
       WHERE ec.player_id IS NOT NULL
       GROUP BY p.id, p.firstName, p.lastName, ec.single, ec.double, ec.combined
       ORDER BY ec.${type} DESC
       LIMIT ?
     `);
     
-    const results = stmt.all(limit) as any[];
+    const results = stmt.all(twelveMonthsAgo, limit) as any[];
     
     return results.map((row, index) => ({
       player: {
@@ -79,7 +84,8 @@ export class KickerEloDatabase {
       winCount: row.winCount || 0,
       lossCount: row.lossCount || 0,
       drawCount: row.drawCount || 0,
-      winRate: row.matchCount > 0 ? (row.winCount / row.matchCount) * 100 : 0
+      winRate: row.matchCount > 0 ? (row.winCount / row.matchCount) * 100 : 0,
+      matchesLast12Months: row.matchesLast12Months || 0
     }));
   }
 
@@ -133,6 +139,56 @@ export class KickerEloDatabase {
     `);
     
     return stmt.all(playerId, limit);
+  }
+
+  // Neue Methode für gruppierte Turniere mit Pagination
+  getPlayerTournaments(playerId: number, offset = 0, limit = 10): any[] {
+    const stmt = this.db.prepare(`
+      SELECT DISTINCT
+        c.id as competition_id,
+        c.name as competition_name,
+        c.type as competition_type,
+        c.unixTimestamp,
+        c.year, c.month, c.day,
+        COUNT(m.id) as match_count
+      FROM competitions c
+      JOIN matches m ON c.id = m.competition_id
+      JOIN played_matches pm ON m.id = pm.match_id
+      WHERE pm.player_id = ?
+      GROUP BY c.id, c.name, c.type, c.unixTimestamp, c.year, c.month, c.day
+      ORDER BY c.unixTimestamp DESC, c.id DESC
+      LIMIT ? OFFSET ?
+    `);
+    
+    return stmt.all(playerId, limit, offset);
+  }
+
+
+  getPlayerMatchesByTournament(playerId: number, competitionId: number): any[] {
+    const stmt = this.db.prepare(`
+      SELECT 
+        m.*,
+        c.name as competition_name,
+        c.type as competition_type,
+        c.unixTimestamp,
+        c.year, c.month, c.day,
+        p1.firstName as p1_firstName, p1.lastName as p1_lastName,
+        p2.firstName as p2_firstName, p2.lastName as p2_lastName,
+        p11.firstName as p11_firstName, p11.lastName as p11_lastName,
+        p22.firstName as p22_firstName, p22.lastName as p22_lastName,
+        pm.id as played_match_id
+      FROM matches m
+      JOIN competitions c ON m.competition_id = c.id
+      JOIN played_matches pm ON m.id = pm.match_id
+      JOIN players p1 ON m.p1 = p1.id
+      JOIN players p2 ON m.p2 = p2.id
+      LEFT JOIN players p11 ON m.p11 = p11.id
+      LEFT JOIN players p22 ON m.p22 = p22.id
+      WHERE pm.player_id = ? AND c.id = ?
+      ORDER BY m.position ASC
+    `);
+    
+    return stmt.all(playerId, competitionId);
   }
 
   getPlayerEloHistory(playerId: number): any[] {
@@ -249,6 +305,21 @@ export class KickerEloDatabase {
     
     const stmt = this.db.prepare(sql);
     return stmt.all(...params) as Competition[];
+  }
+
+  // Player-specific stats
+  getPlayerMatchesLast12Months(playerId: number): number {
+    const twelveMonthsAgo = Math.floor(Date.now() / 1000) - (365 * 24 * 60 * 60);
+    const stmt = this.db.prepare(`
+      SELECT COUNT(pm.id) as count
+      FROM played_matches pm
+      JOIN matches m ON pm.match_id = m.id
+      JOIN competitions c ON m.competition_id = c.id
+      WHERE pm.player_id = ? AND c.unixTimestamp >= ?
+    `);
+    
+    const result = stmt.get(playerId, twelveMonthsAgo) as { count: number };
+    return result.count;
   }
 
   // Database stats

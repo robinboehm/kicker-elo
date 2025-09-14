@@ -85,6 +85,7 @@ export interface PlayerWithRating extends Player {
   rank: number;
   matchCount: number;
   winRate: number;
+  matchesLast12Months: number;
 }
 
 export interface MatchWithPlayers extends Match {
@@ -105,4 +106,5 @@ export interface RankingEntry {
   lossCount: number;
   drawCount: number;
   winRate: number;
+  matchesLast12Months: number;
 }
