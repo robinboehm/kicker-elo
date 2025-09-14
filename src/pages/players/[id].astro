@@ -1,0 +1,220 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { KickerEloDatabase } from '../../database/sqlite';
+
+export async function getStaticPaths() {
+  const db = new KickerEloDatabase('./db-tfvb.sqlite');
+  const players = db.getAllPlayers();
+  db.close();
+
+  return players.map((player) => ({
+    params: { id: player.id.toString() },
+    props: { player }
+  }));
+}
+
+const { id } = Astro.params;
+const { player } = Astro.props;
+
+// Lade zusätzliche Daten für diesen Spieler
+const db = new KickerEloDatabase('./db-tfvb.sqlite');
+const rating = db.getPlayerRating(parseInt(id!));
+const matches = db.getPlayerMatches(parseInt(id!), 20);
+const vsStats = db.getPlayerVsPlayerStats(parseInt(id!));
+db.close();
+
+// Berechne einige Statistiken
+const totalMatches = matches.length;
+const wins = matches.filter(m => {
+  const isPlayerTeam1 = m.p1 === player.id || m.p11 === player.id;
+  return isPlayerTeam1 ? m.score1 > m.score2 : m.score2 > m.score1;
+}).length;
+const losses = matches.filter(m => {
+  const isPlayerTeam1 = m.p1 === player.id || m.p11 === player.id;
+  return isPlayerTeam1 ? m.score1 < m.score2 : m.score2 < m.score1;
+}).length;
+const draws = totalMatches - wins - losses;
+const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
+---
+
+<Layout title={`${player.firstName} ${player.lastName} - Kicker ELO`}>
+  <div class="space-y-6">
+    <!-- Player Header -->
+    <div class="bg-white shadow rounded-lg p-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-3xl font-bold text-gray-900 mb-2">
+            {player.firstName} {player.lastName}
+          </h1>
+          <p class="text-gray-600">Spieler-ID: {player.id}</p>
+        </div>
+        <div class="text-right">
+          <div class="text-2xl font-bold text-blue-600">
+            {rating ? Math.round(rating.combined) : 1500}
+          </div>
+          <div class="text-sm text-gray-500">Combined ELO</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ELO Ratings -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="bg-white shadow rounded-lg p-6">
+        <div class="flex items-center">
+          <div class="flex-shrink-0">
+            <div class="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center">
+              <span class="text-white font-semibold">🏓</span>
+            </div>
+          </div>
+          <div class="ml-5 w-0 flex-1">
+            <dl>
+              <dt class="text-sm font-medium text-gray-500 truncate">Einzel ELO</dt>
+              <dd class="text-lg font-medium text-gray-900">
+                {rating ? Math.round(rating.single) : 1500}
+              </dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white shadow rounded-lg p-6">
+        <div class="flex items-center">
+          <div class="flex-shrink-0">
+            <div class="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center">
+              <span class="text-white font-semibold">👥</span>
+            </div>
+          </div>
+          <div class="ml-5 w-0 flex-1">
+            <dl>
+              <dt class="text-sm font-medium text-gray-500 truncate">Doppel ELO</dt>
+              <dd class="text-lg font-medium text-gray-900">
+                {rating ? Math.round(rating.double) : 1500}
+              </dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white shadow rounded-lg p-6">
+        <div class="flex items-center">
+          <div class="flex-shrink-0">
+            <div class="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center">
+              <span class="text-white font-semibold">⭐</span>
+            </div>
+          </div>
+          <div class="ml-5 w-0 flex-1">
+            <dl>
+              <dt class="text-sm font-medium text-gray-500 truncate">Combined ELO</dt>
+              <dd class="text-lg font-medium text-gray-900">
+                {rating ? Math.round(rating.combined) : 1500}
+              </dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Statistics -->
+    <div class="bg-white shadow rounded-lg p-6">
+      <h2 class="text-lg font-medium text-gray-900 mb-4">Statistiken</h2>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="text-center">
+          <div class="text-2xl font-bold text-gray-900">{totalMatches}</div>
+          <div class="text-sm text-gray-500">Spiele</div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl font-bold text-green-600">{wins}</div>
+          <div class="text-sm text-gray-500">Siege</div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl font-bold text-red-600">{losses}</div>
+          <div class="text-sm text-gray-500">Niederlagen</div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl font-bold text-blue-600">{winRate.toFixed(1)}%</div>
+          <div class="text-sm text-gray-500">Siegrate</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Matches -->
+    {matches.length > 0 && (
+      <div class="bg-white shadow rounded-lg overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200">
+          <h2 class="text-lg font-medium text-gray-900">Letzte Spiele</h2>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Turnier
+                </th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Gegner
+                </th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Ergebnis
+                </th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Typ
+                </th>
+              </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+              {matches.slice(0, 10).map((match) => {
+                const isPlayerTeam1 = match.p1 === player.id || match.p11 === player.id;
+                const won = isPlayerTeam1 ? match.score1 > match.score2 : match.score2 > match.score1;
+                const lost = isPlayerTeam1 ? match.score1 < match.score2 : match.score2 < match.score1;
+                
+                return (
+                  <tr class={won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                      {match.competition_name || `Competition ${match.competition_id}`}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                      {match.type === 1 ? (
+                        // Einzel
+                        isPlayerTeam1 ? 
+                          `${match.p2_firstName} ${match.p2_lastName}` : 
+                          `${match.p1_firstName} ${match.p1_lastName}`
+                      ) : (
+                        // Doppel
+                        isPlayerTeam1 ? 
+                          `${match.p2_firstName} ${match.p2_lastName} / ${match.p22_firstName} ${match.p22_lastName}` :
+                          `${match.p1_firstName} ${match.p1_lastName} / ${match.p11_firstName} ${match.p11_lastName}`
+                      )}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                      <span class={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                        won ? 'bg-green-100 text-green-800' : 
+                        lost ? 'bg-red-100 text-red-800' : 
+                        'bg-yellow-100 text-yellow-800'
+                      }`}>
+                        {isPlayerTeam1 ? `${match.score1}:${match.score2}` : `${match.score2}:${match.score1}`}
+                        {won ? ' Sieg' : lost ? ' Niederlage' : ' Unentschieden'}
+                      </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {match.type === 1 ? 'Einzel' : 'Doppel'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+
+    <!-- Back Link -->
+    <div class="flex justify-center">
+      <a 
+        href="/players/" 
+        class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+      >
+        ← Zurück zur Spielerübersicht
+      </a>
+    </div>
+  </div>
+</Layout>
