@@ -1,0 +1,178 @@
+import Database from 'better-sqlite3';
+import type {
+  Player,
+  Competition,
+  EloRating,
+  RankingEntry,
+  CompetitionType,
+  PlayerVsPlayerStats
+} from '@/types/database';
+
+export class KickerEloDatabase {
+  private db: Database.Database;
+
+  constructor(dbPath: string) {
+    this.db = new Database(dbPath, { readonly: true });
+  }
+
+  // Players
+  getAllPlayers(): Player[] {
+    const stmt = this.db.prepare('SELECT id, firstName, lastName FROM players ORDER BY lastName, firstName');
+    return stmt.all() as Player[];
+  }
+
+  getPlayer(id: number): Player | null {
+    const stmt = this.db.prepare('SELECT id, firstName, lastName FROM players WHERE id = ?');
+    return stmt.get(id) as Player | null;
+  }
+
+  // ELO Ratings
+  getCurrentRatings(): EloRating[] {
+    const stmt = this.db.prepare('SELECT player_id, single, double, combined FROM elo_current ORDER BY combined DESC');
+    return stmt.all() as EloRating[];
+  }
+
+  getPlayerRating(playerId: number): EloRating | null {
+    const stmt = this.db.prepare('SELECT player_id, single, double, combined FROM elo_current WHERE player_id = ?');
+    return stmt.get(playerId) as EloRating | null;
+  }
+
+  // Rankings
+  getRanking(type: 'single' | 'double' | 'combined' = 'combined', limit = 100): RankingEntry[] {
+    const stmt = this.db.prepare(`
+      SELECT 
+        p.id, p.firstName, p.lastName,
+        ec.single, ec.double, ec.combined,
+        COUNT(pm.id) as matchCount,
+        SUM(CASE 
+          WHEN (m.p1 = p.id OR m.p11 = p.id) AND m.score1 > m.score2 THEN 1
+          WHEN (m.p2 = p.id OR m.p22 = p.id) AND m.score2 > m.score1 THEN 1
+          ELSE 0
+        END) as winCount,
+        SUM(CASE 
+          WHEN (m.p1 = p.id OR m.p11 = p.id) AND m.score1 < m.score2 THEN 1
+          WHEN (m.p2 = p.id OR m.p22 = p.id) AND m.score2 < m.score1 THEN 1
+          ELSE 0
+        END) as lossCount,
+        SUM(CASE WHEN m.score1 = m.score2 THEN 1 ELSE 0 END) as drawCount
+      FROM players p
+      LEFT JOIN elo_current ec ON p.id = ec.player_id
+      LEFT JOIN played_matches pm ON p.id = pm.player_id
+      LEFT JOIN matches m ON pm.match_id = m.id
+      WHERE ec.player_id IS NOT NULL
+      GROUP BY p.id, p.firstName, p.lastName, ec.single, ec.double, ec.combined
+      ORDER BY ec.${type} DESC
+      LIMIT ?
+    `);
+    
+    const results = stmt.all(limit) as any[];
+    
+    return results.map((row, index) => ({
+      player: {
+        id: row.id,
+        firstName: row.firstName,
+        lastName: row.lastName
+      },
+      rating: row[type],
+      rank: index + 1,
+      matchCount: row.matchCount || 0,
+      winCount: row.winCount || 0,
+      lossCount: row.lossCount || 0,
+      drawCount: row.drawCount || 0,
+      winRate: row.matchCount > 0 ? (row.winCount / row.matchCount) * 100 : 0
+    }));
+  }
+
+  // Matches
+  getRecentMatches(limit = 50): any[] {
+    const stmt = this.db.prepare(`
+      SELECT 
+        m.*,
+        c.name as competition_name,
+        c.type as competition_type,
+        p1.firstName as p1_firstName, p1.lastName as p1_lastName,
+        p2.firstName as p2_firstName, p2.lastName as p2_lastName,
+        p11.firstName as p11_firstName, p11.lastName as p11_lastName,
+        p22.firstName as p22_firstName, p22.lastName as p22_lastName
+      FROM matches m
+      JOIN competitions c ON m.competition_id = c.id
+      JOIN players p1 ON m.p1 = p1.id
+      JOIN players p2 ON m.p2 = p2.id
+      LEFT JOIN players p11 ON m.p11 = p11.id
+      LEFT JOIN players p22 ON m.p22 = p22.id
+      ORDER BY c.unixTimestamp DESC, m.position DESC
+      LIMIT ?
+    `);
+    
+    return stmt.all(limit);
+  }
+
+  getPlayerMatches(playerId: number, limit = 20): any[] {
+    const stmt = this.db.prepare(`
+      SELECT 
+        m.*,
+        c.name as competition_name,
+        c.type as competition_type,
+        p1.firstName as p1_firstName, p1.lastName as p1_lastName,
+        p2.firstName as p2_firstName, p2.lastName as p2_lastName,
+        p11.firstName as p11_firstName, p11.lastName as p11_lastName,
+        p22.firstName as p22_firstName, p22.lastName as p22_lastName
+      FROM matches m
+      JOIN competitions c ON m.competition_id = c.id
+      JOIN played_matches pm ON m.id = pm.match_id
+      JOIN players p1 ON m.p1 = p1.id
+      JOIN players p2 ON m.p2 = p2.id
+      LEFT JOIN players p11 ON m.p11 = p11.id
+      LEFT JOIN players p22 ON m.p22 = p22.id
+      WHERE pm.player_id = ?
+      ORDER BY c.unixTimestamp DESC, m.position DESC
+      LIMIT ?
+    `);
+    
+    return stmt.all(playerId, limit);
+  }
+
+  // Statistics
+  getPlayerVsPlayerStats(playerId: number): PlayerVsPlayerStats[] {
+    const stmt = this.db.prepare(`
+      SELECT * FROM player_vs_player_stats 
+      WHERE player_id = ?
+      ORDER BY combined_delta DESC
+    `);
+    
+    return stmt.all(playerId) as PlayerVsPlayerStats[];
+  }
+
+  // Competitions
+  getCompetitions(type?: CompetitionType): Competition[] {
+    let sql = 'SELECT * FROM competitions';
+    const params: any[] = [];
+    
+    if (type !== undefined) {
+      sql += ' WHERE type = ?';
+      params.push(type);
+    }
+    
+    sql += ' ORDER BY unixTimestamp DESC';
+    
+    const stmt = this.db.prepare(sql);
+    return stmt.all(...params) as Competition[];
+  }
+
+  // Database stats
+  getStats() {
+    const playerCount = this.db.prepare('SELECT COUNT(*) as count FROM players').get() as { count: number };
+    const matchCount = this.db.prepare('SELECT COUNT(*) as count FROM matches').get() as { count: number };
+    const competitionCount = this.db.prepare('SELECT COUNT(*) as count FROM competitions').get() as { count: number };
+    
+    return {
+      players: playerCount.count,
+      matches: matchCount.count,
+      competitions: competitionCount.count
+    };
+  }
+
+  close() {
+    this.db.close();
+  }
+}

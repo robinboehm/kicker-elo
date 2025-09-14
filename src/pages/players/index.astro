@@ -1,0 +1,97 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import { KickerEloDatabase } from '@/database/sqlite';
+
+const db = new KickerEloDatabase('./db-tfvb.sqlite');
+const players = db.getAllPlayers();
+const ratings = db.getCurrentRatings();
+
+// Combine players with their ratings
+const playersWithRatings = players.map(player => {
+  const rating = ratings.find(r => r.player_id === player.id);
+  return {
+    ...player,
+    rating: rating || { player_id: player.id, single: 1500, double: 1500, combined: 1500 }
+  };
+}).sort((a, b) => b.rating.combined - a.rating.combined);
+
+db.close();
+---
+
+<Layout title="Alle Spieler - Kicker ELO">
+  <div class="space-y-6">
+    <div class="bg-white shadow rounded-lg p-6">
+      <h1 class="text-3xl font-bold text-gray-900 mb-2">
+        👥 Alle Spieler
+      </h1>
+      <p class="text-gray-600">
+        Übersicht aller {players.length} registrierten Spieler
+      </p>
+    </div>
+
+    <!-- Search and Filter -->
+    <div class="bg-white shadow rounded-lg p-6">
+      <div class="mb-4">
+        <label for="search" class="block text-sm font-medium text-gray-700 mb-2">
+          Spieler suchen
+        </label>
+        <input
+          type="text"
+          id="search"
+          class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="Name eingeben..."
+        />
+      </div>
+    </div>
+
+    <!-- Players Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="players-grid">
+      {playersWithRatings.map((player, index) => (
+        <div class="bg-white shadow rounded-lg p-6 player-card" data-name={`${player.firstName} ${player.lastName}`.toLowerCase()}>
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-medium text-gray-900">
+              <a href={`/players/${player.id}`} class="hover:text-blue-600">
+                {player.firstName} {player.lastName}
+              </a>
+            </h3>
+            <span class="text-sm text-gray-500">#{index + 1}</span>
+          </div>
+          
+          <div class="space-y-2">
+            <div class="flex justify-between">
+              <span class="text-sm text-gray-600">Combined:</span>
+              <span class="font-semibold">{Math.round(player.rating.combined)}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-sm text-gray-600">Einzel:</span>
+              <span class="font-semibold">{Math.round(player.rating.single)}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-sm text-gray-600">Doppel:</span>
+              <span class="font-semibold">{Math.round(player.rating.double)}</span>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <script>
+    // Client-side search functionality
+    const searchInput = document.getElementById('search') as HTMLInputElement;
+    const playerCards = document.querySelectorAll('.player-card') as NodeListOf<HTMLElement>;
+
+    searchInput?.addEventListener('input', (e) => {
+      const searchTerm = (e.target as HTMLInputElement).value.toLowerCase();
+      
+      playerCards.forEach(card => {
+        const playerName = card.dataset.name || '';
+        if (playerName.includes(searchTerm)) {
+          card.style.display = 'block';
+        } else {
+          card.style.display = 'none';
+        }
+      });
+    });
+  </script>
+</Layout>
