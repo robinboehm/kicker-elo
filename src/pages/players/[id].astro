@@ -21,7 +21,14 @@ const db = new KickerEloDatabase('./db-tfvb.sqlite');
 const rating = db.getPlayerRating(parseInt(id!));
 const matches = db.getPlayerMatches(parseInt(id!), 9999); // Alle Spiele laden
 const eloHistory = db.getPlayerEloHistory(parseInt(id!));
-// const vsStats = db.getPlayerVsPlayerStats(parseInt(id!));
+const eloProgression = db.getPlayerEloProgression(parseInt(id!));
+
+// PvP-Statistiken
+const pointsGivers = db.getTopPvpStats(parseInt(id!), 'points_givers', 5);
+const nightmareOpponents = db.getTopPvpStats(parseInt(id!), 'nightmare_opponents', 5);
+const dreamPartners = db.getTopPvpStats(parseInt(id!), 'dream_partners', 5);
+const nightmarePartners = db.getTopPvpStats(parseInt(id!), 'nightmare_partners', 5);
+
 db.close();
 
 // ELO-Daten zu den Matches zuordnen
@@ -41,6 +48,13 @@ interface GroupedMatch {
 
 const groupedMatches: GroupedMatch[] = [];
 let currentGroup: GroupedMatch | null = null;
+
+// Sortiere Matches nach Datum (neueste zuerst)
+matches.sort((a, b) => {
+  const dateA = a.unixTimestamp ? a.unixTimestamp : new Date(a.year || 2020, (a.month || 1) - 1, a.day || 1).getTime() / 1000;
+  const dateB = b.unixTimestamp ? b.unixTimestamp : new Date(b.year || 2020, (b.month || 1) - 1, b.day || 1).getTime() / 1000;
+  return dateB - dateA; // Neueste zuerst
+});
 
 matches.forEach(match => {
   const matchDate = match.unixTimestamp ? new Date(match.unixTimestamp * 1000) : new Date(match.year || 2020, (match.month || 1) - 1, match.day || 1);
@@ -181,6 +195,114 @@ const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
         </div>
       </div>
     </div>
+
+    <!-- PvP Statistics -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Punktelieferanten -->
+      {pointsGivers.length > 0 && (
+        <div class="bg-white shadow rounded-lg p-6">
+          <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+            <span class="mr-2">💰</span>
+            Punktelieferanten
+          </h3>
+          <div class="space-y-2">
+            {pointsGivers.map((stat) => (
+              <div class="flex justify-between items-center p-2 bg-green-50 rounded">
+                <a href={`/players/${stat.other_id}/`} class="font-medium text-gray-900 hover:text-blue-600">
+                  {stat.other_firstName} {stat.other_lastName}
+                </a>
+                <div class="text-right">
+                  <div class="text-sm font-semibold text-green-600">+{stat.combined_delta}</div>
+                  <div class="text-xs text-gray-500">{stat.opponent_games} Spiele</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <!-- Angstgegner -->
+      {nightmareOpponents.length > 0 && (
+        <div class="bg-white shadow rounded-lg p-6">
+          <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+            <span class="mr-2">😰</span>
+            Angstgegner
+          </h3>
+          <div class="space-y-2">
+            {nightmareOpponents.map((stat) => (
+              <div class="flex justify-between items-center p-2 bg-red-50 rounded">
+                <a href={`/players/${stat.other_id}/`} class="font-medium text-gray-900 hover:text-blue-600">
+                  {stat.other_firstName} {stat.other_lastName}
+                </a>
+                <div class="text-right">
+                  <div class="text-sm font-semibold text-red-600">{stat.combined_delta}</div>
+                  <div class="text-xs text-gray-500">{stat.opponent_games} Spiele</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <!-- Dream Team Partner -->
+      {dreamPartners.length > 0 && (
+        <div class="bg-white shadow rounded-lg p-6">
+          <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+            <span class="mr-2">🌟</span>
+            Dream Team
+          </h3>
+          <div class="space-y-2">
+            {dreamPartners.map((stat) => (
+              <div class="flex justify-between items-center p-2 bg-blue-50 rounded">
+                <a href={`/players/${stat.other_id}/`} class="font-medium text-gray-900 hover:text-blue-600">
+                  {stat.other_firstName} {stat.other_lastName}
+                </a>
+                <div class="text-right">
+                  <div class="text-sm font-semibold text-blue-600">+{stat.partner_combined_delta}</div>
+                  <div class="text-xs text-gray-500">{stat.partner_games} Doppel</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <!-- Angstpartner -->
+      {nightmarePartners.length > 0 && (
+        <div class="bg-white shadow rounded-lg p-6">
+          <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+            <span class="mr-2">😱</span>
+            Angstpartner
+          </h3>
+          <div class="space-y-2">
+            {nightmarePartners.map((stat) => (
+              <div class="flex justify-between items-center p-2 bg-orange-50 rounded">
+                <a href={`/players/${stat.other_id}/`} class="font-medium text-gray-900 hover:text-blue-600">
+                  {stat.other_firstName} {stat.other_lastName}
+                </a>
+                <div class="text-right">
+                  <div class="text-sm font-semibold text-orange-600">{stat.partner_combined_delta}</div>
+                  <div class="text-xs text-gray-500">{stat.partner_games} Doppel</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+
+    <!-- ELO Development Chart -->
+    {eloProgression.length > 0 && (
+      <div class="bg-white shadow rounded-lg p-6">
+        <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+          <span class="mr-2">📈</span>
+          ELO-Entwicklung
+        </h3>
+        <div class="h-96 w-full">
+          <canvas id="eloChart" class="w-full h-full"></canvas>
+        </div>
+      </div>
+    )}
 
     <!-- All Matches Grouped by Tournament -->
     {groupedMatches.length > 0 && (
@@ -346,4 +468,77 @@ const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
       </a>
     </div>
   </div>
+
+  <script is:inline define:vars={{ eloProgression }}>
+    // ELO Chart with Chart.js
+    document.addEventListener('DOMContentLoaded', function() {
+      const canvas = document.getElementById('eloChart');
+      if (!canvas || !eloProgression || eloProgression.length === 0) return;
+
+      // Prepare data for Chart.js
+      const chartData = eloProgression.map(point => ({
+        x: point.unixTimestamp ? new Date(point.unixTimestamp * 1000) : new Date(point.year || 2020, (point.month || 1) - 1, point.day || 1),
+        y: Math.round(point.combined_rating || 1500)
+      })).sort((a, b) => a.x.getTime() - b.x.getTime());
+
+      // Load Chart.js from CDN
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js';
+      script.onload = function() {
+        new Chart(canvas, {
+          type: 'line',
+          data: {
+            datasets: [{
+              label: 'Combined ELO',
+              data: chartData,
+              borderColor: 'rgb(59, 130, 246)',
+              backgroundColor: 'rgba(59, 130, 246, 0.1)',
+              borderWidth: 2,
+              fill: true,
+              tension: 0.2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: {
+                type: 'time',
+                time: {
+                  unit: 'month',
+                  displayFormats: {
+                    month: 'MMM yyyy'
+                  }
+                },
+                title: {
+                  display: true,
+                  text: 'Datum'
+                }
+              },
+              y: {
+                title: {
+                  display: true,
+                  text: 'ELO Rating'
+                },
+                beginAtZero: false
+              }
+            },
+            plugins: {
+              legend: {
+                display: false
+              },
+              tooltip: {
+                callbacks: {
+                  label: function(context) {
+                    return `ELO: ${context.parsed.y}`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      };
+      document.head.appendChild(script);
+    });
+  </script>
 </Layout>

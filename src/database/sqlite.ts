@@ -157,12 +157,82 @@ export class KickerEloDatabase {
   // Statistics
   getPlayerVsPlayerStats(playerId: number): PlayerVsPlayerStats[] {
     const stmt = this.db.prepare(`
-      SELECT * FROM player_vs_player_stats 
-      WHERE player_id = ?
-      ORDER BY combined_delta DESC
+      SELECT 
+        pvp.*,
+        p.firstName as other_firstName,
+        p.lastName as other_lastName
+      FROM player_vs_player_stats pvp
+      JOIN players p ON pvp.other_id = p.id
+      WHERE pvp.player_id = ?
+      ORDER BY pvp.combined_delta DESC
     `);
     
     return stmt.all(playerId) as PlayerVsPlayerStats[];
+  }
+
+  // Erweiterte PvP-Statistiken für verschiedene Kategorien
+  getTopPvpStats(playerId: number, category: 'points_givers' | 'nightmare_opponents' | 'dream_partners' | 'nightmare_partners', limit = 5): any[] {
+    let orderBy = '';
+    let filter = '';
+    
+    switch (category) {
+      case 'points_givers':
+        orderBy = 'pvp.combined_delta DESC';
+        filter = 'AND pvp.combined_delta > 0';
+        break;
+      case 'nightmare_opponents':
+        orderBy = 'pvp.combined_delta ASC';
+        filter = 'AND pvp.combined_delta < 0 AND (pvp.single_wins + pvp.double_wins + pvp.single_losses + pvp.double_losses) >= 3';
+        break;
+      case 'dream_partners':
+        orderBy = 'pvp.partner_combined_delta DESC';
+        filter = 'AND pvp.partner_combined_delta > 0 AND (pvp.partner_wins + pvp.partner_losses) >= 3';
+        break;
+      case 'nightmare_partners':
+        orderBy = 'pvp.partner_combined_delta ASC';
+        filter = 'AND pvp.partner_combined_delta < 0 AND (pvp.partner_wins + pvp.partner_losses) >= 3';
+        break;
+    }
+
+    const stmt = this.db.prepare(`
+      SELECT 
+        pvp.*,
+        p.firstName as other_firstName,
+        p.lastName as other_lastName,
+        (pvp.single_wins + pvp.double_wins + pvp.partner_wins) as total_wins,
+        (pvp.single_losses + pvp.double_losses + pvp.partner_losses) as total_losses,
+        (pvp.single_wins + pvp.double_wins + pvp.single_losses + pvp.double_losses) as opponent_games,
+        (pvp.partner_wins + pvp.partner_losses) as partner_games
+      FROM player_vs_player_stats pvp
+      JOIN players p ON pvp.other_id = p.id
+      WHERE pvp.player_id = ? ${filter}
+      ORDER BY ${orderBy}
+      LIMIT ?
+    `);
+    
+    return stmt.all(playerId, limit);
+  }
+
+  // ELO-Progression für Charts
+  getPlayerEloProgression(playerId: number): any[] {
+    const stmt = this.db.prepare(`
+      SELECT 
+        m.id as match_id,
+        c.year, c.month, c.day, c.unixTimestamp,
+        c.name as competition_name,
+        ec.rating as combined_rating,
+        es.rating as separate_rating,
+        pm.id as played_match_id
+      FROM played_matches pm
+      JOIN matches m ON pm.match_id = m.id
+      JOIN competitions c ON m.competition_id = c.id
+      LEFT JOIN elo_combined ec ON pm.id = ec.played_match_id
+      LEFT JOIN elo_separate es ON pm.id = es.played_match_id
+      WHERE pm.player_id = ?
+      ORDER BY c.unixTimestamp ASC, m.position ASC
+    `);
+    
+    return stmt.all(playerId);
   }
 
   // Competitions
