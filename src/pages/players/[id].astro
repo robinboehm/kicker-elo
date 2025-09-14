@@ -19,7 +19,7 @@ const { player } = Astro.props;
 // Lade zusätzliche Daten für diesen Spieler
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
 const rating = db.getPlayerRating(parseInt(id!));
-const matches = db.getPlayerMatches(parseInt(id!), 20);
+const matches = db.getPlayerMatches(parseInt(id!), 9999); // Alle Spiele laden
 const vsStats = db.getPlayerVsPlayerStats(parseInt(id!));
 db.close();
 
@@ -137,11 +137,11 @@ const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
       </div>
     </div>
 
-    <!-- Recent Matches -->
+    <!-- All Matches -->
     {matches.length > 0 && (
       <div class="bg-white shadow rounded-lg overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-200">
-          <h2 class="text-lg font-medium text-gray-900">Letzte Spiele</h2>
+          <h2 class="text-lg font-medium text-gray-900">Alle Spiele ({matches.length})</h2>
         </div>
         <div class="overflow-x-auto">
           <table class="min-w-full divide-y divide-gray-200">
@@ -162,10 +162,36 @@ const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
               </tr>
             </thead>
             <tbody class="bg-white divide-y divide-gray-200">
-              {matches.slice(0, 10).map((match) => {
+              {matches.map((match) => {
                 const isPlayerTeam1 = match.p1 === player.id || match.p11 === player.id;
                 const won = isPlayerTeam1 ? match.score1 > match.score2 : match.score2 > match.score1;
                 const lost = isPlayerTeam1 ? match.score1 < match.score2 : match.score2 < match.score1;
+                
+                // Partner und Gegner für Doppel bestimmen
+                let partnerInfo = '';
+                let opponentInfo = '';
+                
+                if (match.type === 1) {
+                  // Einzel
+                  opponentInfo = isPlayerTeam1 ? 
+                    `${match.p2_firstName} ${match.p2_lastName}` : 
+                    `${match.p1_firstName} ${match.p1_lastName}`;
+                } else {
+                  // Doppel
+                  if (isPlayerTeam1) {
+                    // Spieler ist in Team 1
+                    partnerInfo = match.p1 === player.id ? 
+                      `${match.p11_firstName} ${match.p11_lastName}` : 
+                      `${match.p1_firstName} ${match.p1_lastName}`;
+                    opponentInfo = `${match.p2_firstName} ${match.p2_lastName} / ${match.p22_firstName} ${match.p22_lastName}`;
+                  } else {
+                    // Spieler ist in Team 2
+                    partnerInfo = match.p2 === player.id ? 
+                      `${match.p22_firstName} ${match.p22_lastName}` : 
+                      `${match.p2_firstName} ${match.p2_lastName}`;
+                    opponentInfo = `${match.p1_firstName} ${match.p1_lastName} / ${match.p11_firstName} ${match.p11_lastName}`;
+                  }
+                }
                 
                 return (
                   <tr class={won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}>
@@ -173,17 +199,14 @@ const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
                       {match.competition_name || `Competition ${match.competition_id}`}
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {match.type === 1 ? (
-                        // Einzel
-                        isPlayerTeam1 ? 
-                          `${match.p2_firstName} ${match.p2_lastName}` : 
-                          `${match.p1_firstName} ${match.p1_lastName}`
-                      ) : (
-                        // Doppel
-                        isPlayerTeam1 ? 
-                          `${match.p2_firstName} ${match.p2_lastName} / ${match.p22_firstName} ${match.p22_lastName}` :
-                          `${match.p1_firstName} ${match.p1_lastName} / ${match.p11_firstName} ${match.p11_lastName}`
-                      )}
+                      <div>
+                        {match.type === 2 && partnerInfo && (
+                          <div class="text-xs text-blue-600 mb-1">
+                            Partner: {partnerInfo}
+                          </div>
+                        )}
+                        <div>vs. {opponentInfo}</div>
+                      </div>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap">
                       <span class={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
