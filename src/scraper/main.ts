@@ -45,7 +45,7 @@ async function main() {
     .description('Scrapes foosball data from TFVB/DTFB websites')
     .argument('<sqlite>', 'Path to SQLite database')
     .option('-l, --league-sources <paths...>', 'Sources for league games')
-    .option('-t, --tournament-season <season>', 'Season to query for tournaments (1-15)', '15')
+    .option('-t, --tournament-season <season>', 'Season to query for tournaments (1-15)', '21')
     .option('-s, --tournament-source <source>', 'Tournament source (dtfb, tfvb)', 'tfvb')
     .option('--kleague <k>', 'k-factor for league games', '18')
     .option('--ktournament <k>', 'k-factor for tournament games', '24')
@@ -222,19 +222,20 @@ async function main() {
 
               try {
                 const tournamentHtml = await downloader.download(fullTournamentUrl);
-                const { matches, players } = scrapeTournament(tournamentHtml);
+                const tournamentSourceEnum = tournamentSource === 'dtfb' ? TournamentSource.DTFB : TournamentSource.TFVB;
+                const { matches, players, competitionName, competitionDate } = scrapeTournament(tournamentHtml, tournament.tfvbId, tournamentSourceEnum);
 
                 if (matches.length === 0) {
                   console.log(`No matches found for tournament ${tournament.tfvbId}`);
                   continue;
                 }
 
-                // Add competition
+                // Add competition with extracted name and date
                 const competitionId = database.addCompetition(
                   tournament.tfvbId,
                   CompetitionType.Tournament,
-                  tournament.name,
-                  new Date() // TODO: Extract actual date
+                  competitionName || tournament.name,
+                  competitionDate
                 );
 
                 // Add players and matches (similar to league processing)

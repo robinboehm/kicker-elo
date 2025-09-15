@@ -214,6 +214,10 @@ export class ScraperDatabase {
       0
     );
 
+    // Add played_matches entries for both players
+    this.addPlayedMatch(p1, newId);
+    this.addPlayedMatch(p2, newId);
+
     if (this.debugSpam) {
       console.log(`[DB] Add Single Match comp=${competitionId}: Player ${p1} ${score1} : ${score2} Player ${p2}`);
     }
@@ -241,11 +245,48 @@ export class ScraperDatabase {
       p2b
     );
 
+    // Add played_matches entries for all four players
+    this.addPlayedMatch(p1a, newId);
+    this.addPlayedMatch(p1b, newId);
+    this.addPlayedMatch(p2a, newId);
+    this.addPlayedMatch(p2b, newId);
+
     if (this.debugSpam) {
       console.log(`[DB] Add Double Match comp=${competitionId}: Players ${p1a}/${p1b} ${score1} : ${score2} Players ${p2a}/${p2b}`);
     }
 
     return newId;
+  }
+
+  private addPlayedMatch(playerId: number, matchId: number): void {
+    // Check if this played_match already exists to avoid duplicates
+    const existing = this.db.prepare(
+      'SELECT id FROM played_matches WHERE player_id = ? AND match_id = ?'
+    ).get(playerId, matchId);
+    
+    if (existing) {
+      return; // Already exists
+    }
+
+    const maxId = this.db.prepare(
+      'SELECT MAX(id) as maxId FROM played_matches'
+    ).get() as { maxId: number | null };
+    
+    const newId = (maxId?.maxId || 0) + 1;
+
+    const insertPlayedMatchStmt = this.db.prepare(
+      'INSERT INTO played_matches (id, player_id, match_id) VALUES (?, ?, ?)'
+    );
+    
+    try {
+      insertPlayedMatchStmt.run(newId, playerId, matchId);
+      
+      if (this.debugSpam) {
+        console.log(`[DB] Add Played Match: Player ${playerId} in Match ${matchId}`);
+      }
+    } catch (error) {
+      console.error(`Failed to add played_match for player ${playerId}, match ${matchId}:`, error);
+    }
   }
 
   // TODO: Implement recompute() method - this is complex and would need the rating algorithm
