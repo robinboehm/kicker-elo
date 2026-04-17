@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { CompetitionType, MatchType } from '@/types/database.js';
+import { EloRating, type PlayerElo, type PlayerVsPlayerStats, type RatingDomain, addToRatingDomain } from './elo-rating.js';
 
 export class ScraperDatabase {
   private db: Database.Database;
@@ -289,9 +290,260 @@ export class ScraperDatabase {
     }
   }
 
-  // TODO: Implement recompute() method - this is complex and would need the rating algorithm
-  recompute() {
-    console.log('ELO recomputation not yet implemented in TypeScript version');
+  // Recompute ELO ratings - based on C++ Database::recompute()
+  recompute(): void {
+    console.log('Starting ELO recomputation...');
+
+    // Build a list of all matches, sorted by time/position
+    const sortedMatches = this.db.prepare(`
+      SELECT 
+        m.id, m.competition_id, m.position, m.type, m.score1, m.score2,
+        m.p1, m.p2, m.p11, m.p22,
+        c.unixTimestamp, c.name as competition_name, c.type as competition_type
+      FROM matches m
+      JOIN competitions c ON m.competition_id = c.id
+      ORDER BY c.unixTimestamp ASC, m.competition_id ASC, m.position ASC
+    `).all() as any[];
+
+    console.log(`Recomputing ${sortedMatches.length} matches`);
+
+    // Clear existing data
+    this.db.exec('DELETE FROM played_matches');
+    this.db.exec('DELETE FROM elo_separate');
+    this.db.exec('DELETE FROM elo_combined');
+    this.db.exec('DELETE FROM elo_current');
+    this.db.exec('DELETE FROM player_vs_player_stats');
+
+    // Initialize player ratings
+    const playersSingle = new Map<number, EloRating>();
+    const playersDouble = new Map<number, EloRating>();
+    const playersCombined = new Map<number, EloRating>();
+    
+    // Initialize all players with default rating
+    const allPlayers = this.db.prepare('SELECT id FROM players').all() as { id: number }[];
+    for (const player of allPlayers) {
+      playersSingle.set(player.id, new EloRating(1000));
+      playersDouble.set(player.id, new EloRating(1000));
+      playersCombined.set(player.id, new EloRating(1000));
+    }
+
+    // Rating domains for storing ELO history
+    const eloSeparate: RatingDomain = { pmIds: [], ratings: [], changes: [] };
+    const eloCombined: RatingDomain = { pmIds: [], ratings: [], changes: [] };
+
+    // Player vs Player statistics
+    const playerVsPlayer = new Map<number, Map<number, PlayerVsPlayerStats>>();
+
+    let playedMatchId = 1;
+
+    // Helper function to add played match
+    const addPlayedMatch = (playerId: number, matchId: number): number => {
+      const pmId = playedMatchId++;
+      this.db.prepare('INSERT INTO played_matches (id, player_id, match_id) VALUES (?, ?, ?)')
+        .run(pmId, playerId, matchId);
+      return pmId;
+    };
+
+    // Helper function to get player ELO
+    const getPlayerElo = (players: Map<number, EloRating>, id: number): PlayerElo => {
+      if (!players.has(id)) {
+        players.set(id, new EloRating(1000));
+      }
+      return { id, rating: players.get(id)! };
+    };
+
+    // Helper function to ensure PvP stats exist
+    const ensurePvpStats = (playerId: number, otherId: number): PlayerVsPlayerStats => {
+      if (!playerVsPlayer.has(playerId)) {
+        playerVsPlayer.set(playerId, new Map());
+      }
+      if (!playerVsPlayer.get(playerId)!.has(otherId)) {
+        playerVsPlayer.get(playerId)!.set(otherId, {
+          singleWins: 0, singleDraws: 0, singleLosses: 0,
+          doubleWins: 0, doubleDraws: 0, doubleLosses: 0,
+          partnerWins: 0, partnerDraws: 0, partnerLosses: 0,
+          singleDiff: 0, doubleDiff: 0, combinedDiff: 0,
+          partnerCombinedDiff: 0, partnerDoubleDiff: 0
+        });
+      }
+      return playerVsPlayer.get(playerId)!.get(otherId)!;
+    };
+
+    // Helper function to update PvP stats
+    const updatePvpStats = (stats: PlayerVsPlayerStats, result: number, category: 'single' | 'double' | 'partner'): void => {
+      if (result === 1.0) {
+        if (category === 'single') stats.singleWins++;
+        else if (category === 'double') stats.doubleWins++;
+        else stats.partnerWins++;
+      } else if (result === 0.5) {
+        if (category === 'single') stats.singleDraws++;
+        else if (category === 'double') stats.doubleDraws++;
+        else stats.partnerDraws++;
+      } else {
+        if (category === 'single') stats.singleLosses++;
+        else if (category === 'double') stats.doubleLosses++;
+        else stats.partnerLosses++;
+      }
+    };
+
+    // Rate single match
+    const rateSingle = (pid: number, pmid: number, separate: boolean, result: number, k: number, other: PlayerElo): void => {
+      const players = separate ? playersSingle : playersCombined;
+      const domain = separate ? eloSeparate : eloCombined;
+
+      const oldRating = players.get(pid)!.abs();
+      players.get(pid)!.adjust(k, result, other.rating);
+      const newRating = players.get(pid)!.abs();
+      addToRatingDomain(domain, pmid, oldRating, newRating - oldRating);
+
+      // Update PvP stats
+      const stats = ensurePvpStats(pid, other.id);
+      if (separate) {
+        stats.singleDiff += newRating - oldRating;
+        updatePvpStats(stats, result, 'single');
+      } else {
+        stats.combinedDiff += newRating - oldRating;
+      }
+    };
+
+    // Rate double match
+    const rateDouble = (pid: number, pmid: number, separate: boolean, result: number, k: number, 
+                       partner: PlayerElo, o1: PlayerElo, o2: PlayerElo): void => {
+      const players = separate ? playersDouble : playersCombined;
+      const domain = separate ? eloSeparate : eloCombined;
+
+      const oldRating = players.get(pid)!.abs();
+      players.get(pid)!.adjustDouble(k, partner.rating, result, o1.rating, o2.rating);
+      const newRating = players.get(pid)!.abs();
+      addToRatingDomain(domain, pmid, oldRating, newRating - oldRating);
+
+      // Update PvP stats
+      if (separate) {
+        const partnerStats = ensurePvpStats(pid, partner.id);
+        partnerStats.partnerDoubleDiff += newRating - oldRating;
+        updatePvpStats(partnerStats, result, 'partner');
+
+        const o1Stats = ensurePvpStats(pid, o1.id);
+        o1Stats.doubleDiff += newRating - oldRating;
+        updatePvpStats(o1Stats, result, 'double');
+
+        const o2Stats = ensurePvpStats(pid, o2.id);
+        o2Stats.doubleDiff += newRating - oldRating;
+        updatePvpStats(o2Stats, result, 'double');
+      } else {
+        const partnerStats = ensurePvpStats(pid, partner.id);
+        partnerStats.partnerCombinedDiff += newRating - oldRating;
+
+        const o1Stats = ensurePvpStats(pid, o1.id);
+        o1Stats.combinedDiff += newRating - oldRating;
+
+        const o2Stats = ensurePvpStats(pid, o2.id);
+        o2Stats.combinedDiff += newRating - oldRating;
+      }
+    };
+
+    // Process all matches
+    for (const match of sortedMatches) {
+      const result = (match.score1 > match.score2) ? 0.0 :
+                     (match.score1 < match.score2) ? 1.0 : 0.5;
+      
+      const isTournament = (match.competition_type === CompetitionType.Tournament);
+      const isMiniTournament = isTournament && (match.competition_name?.includes('Mini') || false);
+      const isSingleSetGame = Math.max(match.score1, match.score2) >= 5;
+      const ratingFactor = (isMiniTournament || isSingleSetGame) ? 0.5 : 1.0;
+      const k = ratingFactor * (isTournament ? this.kTournament : this.kLeague);
+
+      if (match.type === MatchType.Single) {
+        const pm1id = addPlayedMatch(match.p1, match.id);
+        const pm2id = addPlayedMatch(match.p2, match.id);
+
+        const s1 = getPlayerElo(playersSingle, match.p1);
+        const s2 = getPlayerElo(playersSingle, match.p2);
+        rateSingle(match.p1, pm1id, true, 1.0 - result, k, s2);
+        rateSingle(match.p2, pm2id, true, result, k, s1);
+
+        const c1 = getPlayerElo(playersCombined, match.p1);
+        const c2 = getPlayerElo(playersCombined, match.p2);
+        rateSingle(match.p1, pm1id, false, 1.0 - result, k, c2);
+        rateSingle(match.p2, pm2id, false, result, k, c1);
+      } else if (match.type === MatchType.Double) {
+        const pm1id = addPlayedMatch(match.p1, match.id);
+        const pm11id = addPlayedMatch(match.p11, match.id);
+        const pm2id = addPlayedMatch(match.p2, match.id);
+        const pm22id = addPlayedMatch(match.p22, match.id);
+
+        const d1 = getPlayerElo(playersDouble, match.p1);
+        const d11 = getPlayerElo(playersDouble, match.p11);
+        const d2 = getPlayerElo(playersDouble, match.p2);
+        const d22 = getPlayerElo(playersDouble, match.p22);
+        rateDouble(match.p1, pm1id, true, 1.0 - result, k, d11, d2, d22);
+        rateDouble(match.p11, pm11id, true, 1.0 - result, k, d1, d2, d22);
+        rateDouble(match.p2, pm2id, true, result, k, d22, d1, d11);
+        rateDouble(match.p22, pm22id, true, result, k, d2, d1, d11);
+
+        const c1 = getPlayerElo(playersCombined, match.p1);
+        const c11 = getPlayerElo(playersCombined, match.p11);
+        const c2 = getPlayerElo(playersCombined, match.p2);
+        const c22 = getPlayerElo(playersCombined, match.p22);
+        rateDouble(match.p1, pm1id, false, 1.0 - result, k, c11, c2, c22);
+        rateDouble(match.p11, pm11id, false, 1.0 - result, k, c1, c2, c22);
+        rateDouble(match.p2, pm2id, false, result, k, c22, c1, c11);
+        rateDouble(match.p22, pm22id, false, result, k, c2, c1, c11);
+      }
+    }
+
+    console.log('Storing ELO ratings...');
+
+    // Store ELO separate ratings
+    const insertEloSeparateStmt = this.db.prepare(
+      'INSERT INTO elo_separate (played_match_id, rating, change) VALUES (?, ?, ?)'
+    );
+    for (let i = 0; i < eloSeparate.pmIds.length; i++) {
+      insertEloSeparateStmt.run(eloSeparate.pmIds[i], eloSeparate.ratings[i], eloSeparate.changes[i]);
+    }
+
+    // Store ELO combined ratings
+    const insertEloCombinedStmt = this.db.prepare(
+      'INSERT INTO elo_combined (played_match_id, rating, change) VALUES (?, ?, ?)'
+    );
+    for (let i = 0; i < eloCombined.pmIds.length; i++) {
+      insertEloCombinedStmt.run(eloCombined.pmIds[i], eloCombined.ratings[i], eloCombined.changes[i]);
+    }
+
+    // Store current ELO ratings
+    const insertEloCurrentStmt = this.db.prepare(
+      'INSERT INTO elo_current (player_id, single, double, combined) VALUES (?, ?, ?, ?)'
+    );
+    for (const player of allPlayers) {
+      const singleRating = playersSingle.get(player.id)?.abs() || 1000;
+      const doubleRating = playersDouble.get(player.id)?.abs() || 1000;
+      const combinedRating = playersCombined.get(player.id)?.abs() || 1000;
+      insertEloCurrentStmt.run(player.id, singleRating, doubleRating, combinedRating);
+    }
+
+    // Store player vs player stats
+    const insertPvpStmt = this.db.prepare(`
+      INSERT INTO player_vs_player_stats (
+        player_id, other_id, single_wins, single_draws, single_losses,
+        double_wins, double_draws, double_losses, partner_wins, partner_draws, partner_losses,
+        combined_delta, double_delta, single_delta, partner_combined_delta, partner_double_delta
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    for (const [playerId, opponents] of playerVsPlayer) {
+      for (const [otherId, stats] of opponents) {
+        insertPvpStmt.run(
+          playerId, otherId,
+          stats.singleWins, stats.singleDraws, stats.singleLosses,
+          stats.doubleWins, stats.doubleDraws, stats.doubleLosses,
+          stats.partnerWins, stats.partnerDraws, stats.partnerLosses,
+          Math.round(stats.combinedDiff), Math.round(stats.doubleDiff), Math.round(stats.singleDiff),
+          Math.round(stats.partnerCombinedDiff), Math.round(stats.partnerDoubleDiff)
+        );
+      }
+    }
+
+    console.log('ELO recomputation completed successfully');
   }
 
   close() {

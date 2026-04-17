@@ -9,7 +9,7 @@
     "build": "astro check && astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "scraper:dev": "tsx src/scraper/main.ts",
+    "scraper:dev": "tsx src/scraper/main.ts -- ./db-tfvb.sqlite -l ./tfvb-league.sources",
     "scraper:build": "tsc -p src/scraper/tsconfig.json",
     "db:migrate": "tsx src/database/migrate.ts"
   },
