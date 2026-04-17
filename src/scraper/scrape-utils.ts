@@ -48,144 +48,203 @@ export function parsePlayerName(fullName: string): { firstName: string; lastName
 }
 
 export function extractPlayerIdFromUrl(url: string): number | null {
-  // Extract player ID from TFVB/DTFB URLs
-  // Handle formats like: spieler_details&id=42, spielerid=42, player=42
+  // Extract player ID from TFVB/DTFB URLs: task=spieler_details&id=42
   const match = url.match(/(?:spieler_details&id|spielerid|player)[^=]*=(\d+)/i);
   return match ? parseInt(match[1], 10) : null;
 }
 
-export function extractTfvbIdFromUrl(url: string): number | null {
-  const match = url.match(/veranstaltungid=(\d+)/i);
-  return match ? parseInt(match[1], 10) : null;
+// Extract ID from the last &id= segment of a URL (matches C++ href.split("&id=").last().toInt())
+function extractIdFromLastSegment(url: string): number | null {
+  const parts = url.split('&id=');
+  if (parts.length < 2) return null;
+  const id = parseInt(parts[parts.length - 1], 10);
+  return isNaN(id) || id <= 0 ? null : id;
 }
 
-// Scrape league season overview
+// Scrape league season overview – mirrors C++ scrapeLeagueSeason()
+// Looks for links containing "begegnung_spielplan", skips live/unconfirmed games
 export function scrapeLeagueSeason($: cheerio.CheerioAPI): LeagueGame[] {
   const games: LeagueGame[] = [];
-  
-  // This is a simplified version - the actual implementation would need to be 
-  // adapted based on the specific HTML structure of TFVB/DTFB pages
-  $('a[href*="task=turnierdisziplin&id="]').each((_, element) => {
+  const doneIds = new Set<number>();
+  const liveGameIds = new Set<number>();
+
+  $('a').each((_, element) => {
     const $link = $(element);
     const href = $link.attr('href');
-    const text = $link.text().trim();
-    
-    if (href) {
-      const tfvbId = extractTfvbIdFromUrl(href);
-      if (tfvbId) {
-        games.push({
-          tfvbId,
-          url: href,
-          name: text || undefined
-        });
-      }
+    if (!href || !href.includes('begegnung_spielplan')) return;
+
+    const id = extractIdFromLastSegment(href);
+    if (!id) return;
+
+    // Check parent element texts for live / unconfirmed markers
+    const parentText = $link.parent().text();
+    const texts = $link.parent().contents().toArray()
+      .filter(n => n.type === 'text')
+      .map(n => (n as any).data?.trim() ?? '');
+    const isLive = texts.some(t => t === 'live' || t.includes('unbest'))
+      || parentText.includes('live') || parentText.includes('unbest');
+
+    if (isLive) {
+      console.warn(`Skipping live game ${id}`);
+      liveGameIds.add(id);
+    }
+
+    if (!doneIds.has(id)) {
+      games.push({ tfvbId: id, url: href });
+      doneIds.add(id);
     }
   });
-  
-  return games;
+
+  return games.filter(game => !liveGameIds.has(game.tfvbId));
 }
 
-// Scrape individual league game
+// Parse a date/time string from TFVB/DTFB format:
+// "Weekday, DD.MM.YYYY HH:MM, Location" -> Date
+function parseTfvbDateTime(text: string): Date | null {
+  const parts = text.trim().split(', ');
+  if (parts.length < 3) return null;
+
+  // Date/time is in the second position (index 1), format: "DD.MM.YYYY HH:MM"
+  const dateTimeParts = parts[1].split(' ');
+  if (dateTimeParts.length < 2) return null;
+
+  const dateParts = dateTimeParts[0].split('.');
+  const timeParts = dateTimeParts[1].split(':');
+  if (dateParts.length !== 3 || timeParts.length !== 2) return null;
+
+  const day = parseInt(dateParts[0], 10);
+  const month = parseInt(dateParts[1], 10);
+  const year = parseInt(dateParts[2], 10);
+  const hour = parseInt(timeParts[0], 10);
+  const minute = parseInt(timeParts[1], 10);
+
+  if ([day, month, year, hour, minute].some(isNaN)) return null;
+  return new Date(year, month - 1, day, hour, minute, 0);
+}
+
+// Scrape individual league game – mirrors C++ scrapeLeageGame()
+// Extracts competition name, date, players and match results.
 export function scrapeLeagueGame($: cheerio.CheerioAPI): {
   matches: ScrapedMatch[];
   players: ScrapedPlayer[];
+  competitionName: string;
+  competitionDate: Date | null;
 } {
   const matches: ScrapedMatch[] = [];
   const players: ScrapedPlayer[] = [];
   const seenPlayers = new Set<number>();
-  
-  // Scrape TFVB league game structure
-  $('tr.sectiontableentry1, tr.sectiontableentry2').each((index, element) => {
-    const $row = $(element);
-    
-    // Get the position number from the first cell
-    const positionText = $row.find('td').first().text().trim();
-    const position = parseInt(positionText, 10);
-    
-    if (isNaN(position)) return; // Skip rows without valid position
-    
-    // Find score in the center cell (format "X:Y")
-    const scoreCells = $row.find('td[align="center"]');
-    let scoreText = '';
-    
-    scoreCells.each((_, cell) => {
-      const cellText = $(cell).text().trim();
-      if (cellText.match(/^\d+:\d+$/)) {
-        scoreText = cellText;
-        return false; // Break the loop
-      }
-    });
-    
-    if (!scoreText) return; // Skip if no score found
-    
-    const scoreMatch = scoreText.match(/(\d+):(\d+)/);
-    if (!scoreMatch) return;
-    
-    const score1 = parseInt(scoreMatch[1], 10);
-    const score2 = parseInt(scoreMatch[2], 10);
-    
-    // Extract players from the row
-    const playerLinks = $row.find('a[href*="spieler_details"]');
-    const extractedPlayers: { id: number; name: string }[] = [];
-    
-    playerLinks.each((_, playerElement) => {
-      const $player = $(playerElement);
-      const href = $player.attr('href');
-      const nameText = $player.text().trim();
-      
-      if (href && nameText) {
-        const playerId = extractPlayerIdFromUrl(href);
-        if (playerId) {
-          // Parse name format "LastName, FirstName" to "FirstName LastName"
-          const nameParts = nameText.split(',').map(part => part.trim());
-          const displayName = nameParts.length === 2 
-            ? `${nameParts[1]} ${nameParts[0]}` 
-            : nameText;
-          
-          extractedPlayers.push({ id: playerId, name: displayName });
-          
-          if (!seenPlayers.has(playerId)) {
-            const { firstName, lastName } = parsePlayerName(displayName);
-            players.push({ id: playerId, firstName, lastName });
-            seenPlayers.add(playerId);
-          }
-        }
-      }
-    });
-    
-    if (extractedPlayers.length >= 2) {
-      const isDouble = extractedPlayers.length === 4;
-      
-      if (isDouble) {
-        // For doubles: first 2 players are team 1, last 2 are team 2
-        const team1 = extractedPlayers.slice(0, 2);
-        const team2 = extractedPlayers.slice(2, 4);
-        
-        matches.push({
-          position,
-          score1,
-          score2,
-          players: { team1, team2 },
-          isDouble: true
-        });
-      } else {
-        // For singles: first player vs second player
-        const team1 = [extractedPlayers[0]];
-        const team2 = [extractedPlayers[1]];
-        
-        matches.push({
-          position,
-          score1,
-          score2,
-          players: { team1, team2 },
-          isDouble: false
-        });
-      }
+
+  // -----------------------------------------------------------------------
+  // Competition name: from th.sectiontableheader[align=left] where the last
+  // text node contains "vs."  (mirrors C++ isPotentialHeader check)
+  // -----------------------------------------------------------------------
+  let competitionName = '';
+  $('th.sectiontableheader[align="left"]').each((_, elem) => {
+    const texts = $(elem).text().split('\n').map(t => t.trim()).filter(Boolean);
+    const last = texts[texts.length - 1] ?? '';
+    if (last.includes('vs.')) {
+      // C++: texts.last().mid(2).trimmed().replace("vs.", " vs. ")
+      competitionName = last.slice(2).trim().replace('vs.', ' vs. ');
     }
   });
-  
+
+  // -----------------------------------------------------------------------
+  // Competition date: from table.contentpaneopen where exactly one text node
+  // (mirrors C++ isPotentialDate check)
+  // -----------------------------------------------------------------------
+  let competitionDate: Date | null = null;
+  $('table.contentpaneopen').each((_, elem) => {
+    if (competitionDate) return; // already found
+    // Collect only direct text fragments (like C++ collectTexts)
+    const fullText = $(elem).text().trim();
+    // C++ requires texts.size() == 1, i.e. a single text block
+    const date = parseTfvbDateTime(fullText);
+    if (date) competitionDate = date;
+  });
+
+  // -----------------------------------------------------------------------
+  // Match rows: tr.sectiontableentry*  (same as C++)
+  // Position is a counter, NOT parsed from cell content (matches C++ pos++)
+  // Score is from the middle td (tds[tds.size()/2])
+  // -----------------------------------------------------------------------
+  let pos = 0;
+  $('tr.sectiontableentry1, tr.sectiontableentry2').each((_, element) => {
+    const $row = $(element);
+    const tds = $row.find('td');
+    const playerLinks = $row.find('a[href*="spieler_details"]');
+
+    const tdCount = tds.length;
+    const linkCount = playerLinks.length;
+
+    // C++: CHECK(tds.size() == 6 || tds.size() == 4, ...)
+    if (tdCount !== 6 && tdCount !== 4) return;
+    // C++: CHECK(playerLinks.size() == 2 || playerLinks.size() == 4, ...)
+    if (linkCount !== 2 && linkCount !== 4) return;
+
+    // C++: getFirstText(tds[tds.size() / 2]) – middle td
+    const scoreTd = tds.eq(Math.floor(tdCount / 2));
+    const scoreStr = scoreTd.text().trim();
+    const scoreMatch = scoreStr.match(/^(\d+):(\d+)$/);
+    if (!scoreMatch) return;
+
+    const score1 = parseInt(scoreMatch[1], 10);
+    const score2 = parseInt(scoreMatch[2], 10);
+
+    let playersOk = true;
+    const playerIds: number[] = [];
+    const playerFirstNames: string[] = [];
+    const playerLastNames: string[] = [];
+
+    playerLinks.each((_, playerElement) => {
+      const $player = $(playerElement);
+      const href = $player.attr('href') ?? '';
+      // C++: href.split("&id=").last().toInt()
+      const id = extractIdFromLastSegment(href);
+      if (!id) { playersOk = false; return; }
+      playerIds.push(id);
+
+      const nameText = $player.text().trim();
+      // C++ format: "LastName, FirstName"
+      const firstLast = nameText.split(', ');
+      if (firstLast.length === 2) {
+        playerLastNames.push(firstLast[0]);
+        playerFirstNames.push(firstLast[1]);
+      } else {
+        playersOk = false;
+      }
+    });
+
+    if (!playersOk) return;
+
+    // Register players (same order as C++)
+    for (let i = 0; i < playerIds.length; i++) {
+      if (!seenPlayers.has(playerIds[i])) {
+        players.push({ id: playerIds[i], firstName: playerFirstNames[i], lastName: playerLastNames[i] });
+        seenPlayers.add(playerIds[i]);
+      }
+    }
+
+    const makePlayer = (i: number) => ({ id: playerIds[i], name: `${playerFirstNames[i]} ${playerLastNames[i]}` });
+
+    if (linkCount === 2) {
+      matches.push({
+        position: pos++,
+        score1, score2,
+        players: { team1: [makePlayer(0)], team2: [makePlayer(1)] },
+        isDouble: false
+      });
+    } else {
+      matches.push({
+        position: pos++,
+        score1, score2,
+        players: { team1: [makePlayer(0), makePlayer(1)], team2: [makePlayer(2), makePlayer(3)] },
+        isDouble: true
+      });
+    }
+  });
+
   console.log(`Found ${matches.length} matches and ${players.length} unique players`);
-  return { matches, players };
+  return { matches, players, competitionName, competitionDate };
 }
 
 // Scrape tournament overview - based on C++ scrapeTournamentOverview
@@ -325,30 +384,29 @@ export function scrapeTournament($: cheerio.CheerioAPI, tfvbId: number, source: 
     return { matches, players, competitionName, competitionDate };
   }
 
-  // Parse tournament participants (from C++ version)
+  // Parse tournament participants – mirrors C++ linksToPlayerPage loop
+  // C++: href.split("&id=").last().toInt()
   root.find('a[href*="task=spieler_details"]').each((_, playerElement) => {
     const $player = $(playerElement);
-    const href = $player.attr('href');
+    const href = $player.attr('href') ?? '';
     const nameText = $player.text().trim();
-    
-    if (href && nameText) {
-      const playerId = extractPlayerIdFromUrl(href);
-      if (playerId) {
-        playerNameToId.set(nameText, playerId);
-        
-        if (!seenPlayers.has(playerId)) {
-          // Parse name format "LastName, FirstName"
-          const nameParts = nameText.split(',').map(part => part.trim());
-          if (nameParts.length === 2) {
-            const firstName = nameParts[1];
-            const lastName = nameParts[0];
-            players.push({ id: playerId, firstName, lastName });
-          } else {
-            console.warn(`Tournament ${tfvbId}: Invalid player name format: ${nameText}`);
-          }
-          seenPlayers.add(playerId);
-        }
+
+    if (!nameText) return;
+
+    const playerId = extractIdFromLastSegment(href);
+    if (!playerId) return;
+
+    playerNameToId.set(nameText, playerId);
+
+    if (!seenPlayers.has(playerId)) {
+      // C++ format: "LastName, FirstName"
+      const parts = nameText.split(', ');
+      if (parts.length === 2) {
+        players.push({ id: playerId, firstName: parts[1], lastName: parts[0] });
+      } else {
+        console.warn(`Tournament ${tfvbId}: Invalid player name format: ${nameText}`);
       }
+      seenPlayers.add(playerId);
     }
   });
 

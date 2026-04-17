@@ -32,10 +32,20 @@ export interface PlayerElo {
 }
 
 export interface PlayerVsPlayerStats {
-  games: number;
-  wins: number;
-  losses: number;
-  draws: number;
+  singleWins: number;
+  singleDraws: number;
+  singleLosses: number;
+  doubleWins: number;
+  doubleDraws: number;
+  doubleLosses: number;
+  partnerWins: number;
+  partnerDraws: number;
+  partnerLosses: number;
+  singleDiff: number;
+  doubleDiff: number;
+  combinedDiff: number;
+  partnerCombinedDiff: number;
+  partnerDoubleDiff: number;
 }
 
 export interface RatingDomain {

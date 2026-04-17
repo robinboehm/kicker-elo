@@ -105,19 +105,24 @@ async function main() {
 
             try {
               const gameHtml = await downloader.download(fullUrl);
-              const { matches, players } = scrapeLeagueGame(gameHtml);
+              const { matches, players, competitionName, competitionDate } = scrapeLeagueGame(gameHtml);
 
               if (matches.length === 0) {
                 console.log(`No matches found for ${game.tfvbId}`);
                 continue;
               }
 
-              // Add competition
+              if (!competitionDate) {
+                console.warn(`Invalid match date for ${game.tfvbId}, skipping`);
+                continue;
+              }
+
+              // Add competition with extracted name and date
               const competitionId = database.addCompetition(
                 game.tfvbId,
                 CompetitionType.League,
-                game.name || `League Game ${game.tfvbId}`,
-                new Date() // TODO: Extract actual date from page
+                competitionName || `League Game ${game.tfvbId}`,
+                competitionDate
               );
 
               // Add players
