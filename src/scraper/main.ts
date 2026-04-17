@@ -298,7 +298,7 @@ async function main() {
     });
 
     // Recompute ELO if needed
-    if (recomputeElo) {
+    if (recomputeElo || options.recompute) {
       console.log('Recomputing ELO ratings...');
       database.recompute();
     } else {
