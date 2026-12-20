@@ -604,6 +604,7 @@ db3.close();
   }}>
     document.addEventListener('DOMContentLoaded', function() {
       let isLoading = false;
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       
       const loadAllBtn = document.getElementById('load-all-btn');
       const loadAllText = document.getElementById('load-all-text');
@@ -649,7 +650,7 @@ db3.close();
               <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
                 <div class="flex justify-between items-center">
                   <div>
-                    <h3 class="text-md font-semibold text-gray-900">${group.competition}</h3>
+                    <h3 class="text-md font-semibold text-gray-900">${esc(group.competition)}</h3>
                     <p class="text-sm text-gray-600">${new Date(group.date).toLocaleDateString('de-DE')}</p>
                   </div>
                   <div class="text-right">
@@ -753,15 +754,15 @@ db3.close();
                   <div>
                     ${match.type === 2 && partnerInfo.name ? `
                       <div class="text-xs text-blue-600 mb-1">
-                        Partner: <a href="/players/${partnerInfo.id}/" class="hover:underline font-medium">${partnerInfo.name}</a>
+                        Partner: <a href="/players/${Number(partnerInfo.id)}/" class="hover:underline font-medium">${esc(partnerInfo.name)}</a>
                       </div>
                     ` : ''}
                     <div class="flex flex-wrap gap-1">
                       <span class="text-gray-600">vs.</span>
                       ${opponentInfo.map((opponent, idx) => `
                         <span>
-                          <a href="/players/${opponent.id}/" class="text-gray-900 hover:text-blue-600 hover:underline font-medium">
-                            ${opponent.name}
+                          <a href="/players/${Number(opponent.id)}/" class="text-gray-900 hover:text-blue-600 hover:underline font-medium">
+                            ${esc(opponent.name)}
                           </a>
                           ${idx < opponentInfo.length - 1 ? '<span class="text-gray-500 mx-1">/</span>' : ''}
                         </span>

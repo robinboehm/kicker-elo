@@ -38,7 +38,7 @@ export class KickerEloDatabase {
   }
 
   // Rankings
-  getRanking(type: 'single' | 'double' | 'combined' = 'combined', limit = 100): RankingEntry[] {
+  getRanking(type: 'single' | 'double' | 'combined' = 'combined', limit = -1): RankingEntry[] {
     // Berechne Zeitstempel für 12 Monate zurück
     const twelveMonthsAgo = Math.floor(Date.now() / 1000) - (365 * 24 * 60 * 60);
     
@@ -79,6 +79,9 @@ export class KickerEloDatabase {
         lastName: row.lastName
       },
       rating: row[type],
+      single: row.single,
+      double: row.double,
+      combined: row.combined,
       rank: index + 1,
       matchCount: row.matchCount || 0,
       winCount: row.winCount || 0,

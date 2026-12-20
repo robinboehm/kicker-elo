@@ -1,0 +1,57 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { KickerEloDatabase } from '../database/sqlite';
+
+const db = new KickerEloDatabase('./db-tfvb.sqlite');
+const stats = db.getStats();
+db.close();
+
+// Kontaktadresse für Löschanfragen; vor dem Release eintragen.
+const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
+---
+
+<Layout title="Info – Kicker ELO">
+  <div class="bg-white shadow rounded-lg p-6 space-y-6 prose max-w-none">
+    <section class="space-y-3">
+      <h1 class="text-2xl font-bold text-gray-900">Über diese Seite</h1>
+      <p class="text-gray-700">
+        Die Statistiken auf dieser Webseite werden aus öffentlich einsehbaren Liga- und Turnierergebnissen
+        des TFVB (Tischfußballverband Berlin, <a class="text-blue-600" href="https://tfvb.de">tfvb.de</a>) generiert.
+        Es fließen nur Berliner Wettbewerbe ein: Landes-, Verbands-, Bezirks-, Kreis- und Übergangsliga,
+        Pokal und B-Pokal, Relegation, Regionalliga-Qualifikation sowie die TFVB-Ranglistenturniere.
+      </p>
+      <p class="text-gray-700">
+        Mit Ausnahme der Namen und Spielergebnisse der einzelnen Spieler werden keine personenbezogenen Daten
+        erhoben, verarbeitet oder gespeichert.
+      </p>
+      <p class="text-gray-700">
+        Der Betreiber der Seite hat keine Verbindung zum DTFB, TFVB oder einem anderen Verband. Es handelt sich
+        nicht um offizielle Ranglisten der Verbände, sondern um eine unabhängige Analyse der öffentlich
+        einsehbaren Spielergebnisse.
+      </p>
+      {CONTACT_EMAIL && (
+        <p class="text-gray-700">
+          Wer mit der Nennung seines Namens nicht einverstanden ist, schreibt einfach eine Mail an
+          <a class="text-blue-600" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Der Name wird dann entfernt.
+        </p>
+      )}
+    </section>
+
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold text-gray-900">So wird gerechnet</h2>
+      <ul class="list-disc pl-6 text-gray-700 space-y-1">
+        <li>Jeder Spieler startet mit 1000 Punkten, getrennt für Einzel, Doppel und kombiniert (Kombi).</li>
+        <li>Erwartete Siegchance: 1 / (1 + 10<sup>(Gegner − eigene Wertung) / 400</sup>). Im Doppel zählt der Mittelwert beider Partner.</li>
+        <li>Änderung = k × (Ergebnis − Erwartung), Ergebnis 1 = Sieg, 0,5 = Unentschieden, 0 = Niederlage.</li>
+        <li>k = 18 für Ligaspiele über zwei Sätze, k = 24 für Turnierspiele.</li>
+        <li>Halber k-Faktor für Ligaspiele mit nur einem Satz (bis 5 oder 6 Tore) und für Mini-Challenger.</li>
+        <li>Spiele werden chronologisch nach Spieltag gewertet; alle Spieler eines Spiels werden mit den Werten von vor dem Spiel verglichen.</li>
+      </ul>
+      <p class="text-gray-700">
+        Die Berechnung ist identisch mit der ursprünglichen Version von kicker-elo (wheeland.de) und wird
+        automatisch gegen deren Datenbank geprüft. Stand: {stats.matches.toLocaleString('de')} Spiele,
+        {stats.players.toLocaleString('de')} Spieler.
+      </p>
+    </section>
+  </div>
+</Layout>
