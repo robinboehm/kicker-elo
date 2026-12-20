@@ -280,6 +280,7 @@ export class KickerEloDatabase {
         c.year, c.month, c.day, c.unixTimestamp,
         c.name as competition_name,
         ec.rating as combined_rating,
+        ec.change as combined_change,
         es.rating as separate_rating,
         pm.id as played_match_id
       FROM played_matches pm

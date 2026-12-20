@@ -2,6 +2,18 @@
 import Layout from '../../layouts/Layout.astro';
 import { KickerEloDatabase } from '../../database/sqlite';
 
+/** One chart point per day: [isoDate, combined rating after the day's last match]. */
+function compactProgression(rows: any[]): [string, number][] {
+  const byDay = new Map<string, number>();
+  for (const r of [...rows].sort((a, b) => a.played_match_id - b.played_match_id)) {
+    if (r.combined_rating == null) continue;
+    const day = `${r.year}-${String(r.month).padStart(2, '0')}-${String(r.day).padStart(2, '0')}`;
+    byDay.delete(day); // keep insertion order = order of the last match
+    byDay.set(day, Math.round(r.combined_rating + (r.combined_change ?? 0)));
+  }
+  return [...byDay].sort((a, b) => a[0].localeCompare(b[0]));
+}
+
 export async function getStaticPaths() {
   const db = new KickerEloDatabase('./db-tfvb.sqlite');
   const players = db.getAllPlayers();
@@ -20,7 +32,7 @@ const { player } = Astro.props;
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
 const rating = db.getPlayerRating(parseInt(id!));
 const eloHistory = db.getPlayerEloHistory(parseInt(id!));
-const eloProgression = db.getPlayerEloProgression(parseInt(id!));
+const eloProgression = compactProgression(db.getPlayerEloProgression(parseInt(id!)));
 const matchesLast12Months = db.getPlayerMatchesLast12Months(parseInt(id!));
 
 // Lade initial nur die ersten 10 Turniere
@@ -86,6 +98,7 @@ for (const tournament of initialTournaments) {
     competitionId: tournament.competition_id
   });
 }
+const db2Count = db2.getPlayerTournaments(parseInt(id!), 0, 99999).length;
 db2.close();
 
 // Berechne Statistiken aus allen Matches
@@ -101,42 +114,8 @@ const losses = allMatches.filter(m => {
 const draws = totalMatches - wins - losses;
 const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
 
-// Alle Turniere für Client-Side Pagination vorbereiten
-const db3 = new KickerEloDatabase('./db-tfvb.sqlite');
-const allTournaments = db3.getPlayerTournaments(parseInt(id!), 0, 9999);
-
-// Lade alle Matches für alle Turniere zur Build-Zeit
-const allGroupedMatches: GroupedMatch[] = [];
-for (const tournament of allTournaments) {
-  const matches = db3.getPlayerMatchesByTournament(parseInt(id!), tournament.competition_id);
-  
-  // ELO-Daten zu Matches hinzufügen und ELO-Änderung berechnen
-  let totalEloChange = 0;
-  const matchesWithElo = matches.map(match => {
-    const eloData = eloMap.get(match.played_match_id);
-    if (eloData && eloData.combined_change) {
-      totalEloChange += eloData.combined_change;
-    }
-    return {
-      ...match,
-      eloData
-    };
-  });
-
-  const tournamentDate = tournament.unixTimestamp 
-    ? new Date(tournament.unixTimestamp * 1000) 
-    : new Date(tournament.year || 2020, (tournament.month || 1) - 1, tournament.day || 1);
-
-  allGroupedMatches.push({
-    key: `${tournament.competition_id}-${tournamentDate.toDateString()}`,
-    competition: tournament.competition_name || `Competition ${tournament.competition_id}`,
-    date: tournamentDate,
-    matches: matchesWithElo,
-    totalEloChange,
-    competitionId: tournament.competition_id
-  });
-}
-db3.close();
+// Ältere Turniere lädt die Seite bei Bedarf aus /players/<id>/history.json
+const totalTournaments = db2Count;
 ---
 
 <Layout title={`${player.firstName} ${player.lastName} - Kicker ELO`}>
@@ -320,7 +299,7 @@ db3.close();
         <div class="flex justify-between items-center">
           <h2 class="text-lg font-medium text-gray-900">Turniere ({totalMatches} Spiele)</h2>
           <div class="text-sm text-gray-500">
-            Zeige <span id="tournaments-count">{initialGroupedMatches.length}</span> von {allGroupedMatches.length} Turnieren
+            Zeige <span id="tournaments-count">{initialGroupedMatches.length}</span> von {totalTournaments} Turnieren
           </div>
         </div>
       </div>
@@ -473,13 +452,13 @@ db3.close();
       </div>
 
       <!-- Load All Button -->
-      {allGroupedMatches.length > initialGroupedMatches.length && (
+      {totalTournaments > initialGroupedMatches.length && (
         <div class="flex justify-center" id="load-all-container">
           <button 
             id="load-all-btn"
             class="inline-flex items-center px-6 py-3 border border-gray-300 shadow-sm text-base font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <span id="load-all-text">Alle Turniere laden ({allGroupedMatches.length - initialGroupedMatches.length} weitere)</span>
+            <span id="load-all-text">Alle Turniere laden ({totalTournaments - initialGroupedMatches.length} weitere)</span>
             <svg id="loading-spinner" class="animate-spin -mr-1 ml-3 h-5 w-5 text-gray-700 hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -521,13 +500,7 @@ db3.close();
       }
 
       function initChart() {
-        const chartData = eloProgression
-          .filter(point => point.combined_rating)
-          .map(point => ({
-            x: point.unixTimestamp ? new Date(point.unixTimestamp * 1000) : new Date(point.year || 2020, (point.month || 1) - 1, point.day || 1),
-            y: Math.round(point.combined_rating || 1500)
-          }))
-          .sort((a, b) => a.x.getTime() - b.x.getTime());
+        const chartData = eloProgression.map(([day, rating]) => ({ x: new Date(day), y: rating }));
 
         if (chartData.length === 0) return;
 
@@ -596,241 +569,90 @@ db3.close();
     });
   </script>
 
-  <!-- Load All Functionality -->
-  <script is:inline define:vars={{ 
-    playerId: parseInt(id!), 
-    allGroupedMatches,
-    player
-  }}>
+  <!-- Load All Functionality: older competitions come from /players/<id>/history.json -->
+  <script is:inline define:vars={{ playerId: parseInt(id!), totalTournaments }}>
     document.addEventListener('DOMContentLoaded', function() {
-      let isLoading = false;
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      
       const loadAllBtn = document.getElementById('load-all-btn');
       const loadAllText = document.getElementById('load-all-text');
       const loadingSpinner = document.getElementById('loading-spinner');
-      const tournamentsContainer = document.getElementById('tournaments-container');
-      const tournamentsCount = document.getElementById('tournaments-count');
+      const container = document.getElementById('tournaments-container');
+      const count = document.getElementById('tournaments-count');
       const loadAllContainer = document.getElementById('load-all-container');
-      
-      if (!loadAllBtn || !tournamentsContainer) return;
-      
-      loadAllBtn.addEventListener('click', function() {
-        if (isLoading) return;
-        
-        isLoading = true;
-        
-        // Zeige Loading-Zustand
+      if (!loadAllBtn || !container) return;
+
+      loadAllBtn.addEventListener('click', async function() {
+        loadAllBtn.disabled = true;
         loadAllText.textContent = 'Lade alle Turniere...';
         loadingSpinner.classList.remove('hidden');
-        loadAllBtn.disabled = true;
-        
-        // Simuliere kurze Ladezeit für bessere UX
-        setTimeout(() => {
-          loadAllTournaments();
-        }, 800);
-      });
-      
-      function loadAllTournaments() {
-        // Lade alle verbleibenden Turniere (ab Index 10) mit vollständigen Match-Details
-        const tournamentsToLoad = allGroupedMatches.slice(10);
-        
-        if (tournamentsToLoad.length === 0) {
+        try {
+          const res = await fetch(`/players/${playerId}/history.json`);
+          if (!res.ok) throw new Error(res.status);
+          render(await res.json());
+          count.textContent = totalTournaments;
           loadAllContainer.style.display = 'none';
-          return;
+        } catch (e) {
+          loadAllText.textContent = 'Laden fehlgeschlagen – erneut versuchen';
+          loadingSpinner.classList.add('hidden');
+          loadAllBtn.disabled = false;
         }
-        
-        // Erstelle HTML für alle verbleibenden Turniere mit vollständigen Match-Tabellen
-        let newTournamentsHtml = '';
-        
-        tournamentsToLoad.forEach(group => {
-          newTournamentsHtml += `
+      });
+
+      const link = (names, id, cls) =>
+        `<a href="/players/${Number(id)}/" class="${cls}">${esc(names[id] || 'Unknown')}</a>`;
+      const signed = n => (n > 0 ? '+' : '') + n;
+      const tone = n => (n > 0 ? 'text-green-600' : n < 0 ? 'text-red-600' : 'text-gray-500');
+
+      function render({ names, groups }) {
+        let html = '';
+        for (const [competition, day, total, matches] of groups) {
+          html += `
             <div class="bg-white shadow rounded-lg overflow-hidden">
-              <!-- Tournament Header -->
               <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
                 <div class="flex justify-between items-center">
                   <div>
-                    <h3 class="text-md font-semibold text-gray-900">${esc(group.competition)}</h3>
-                    <p class="text-sm text-gray-600">${new Date(group.date).toLocaleDateString('de-DE')}</p>
+                    <h3 class="text-md font-semibold text-gray-900">${esc(competition)}</h3>
+                    <p class="text-sm text-gray-600">${new Date(day).toLocaleDateString('de-DE')}</p>
                   </div>
                   <div class="text-right">
-                    <div class="text-sm font-semibold ${
-                      group.totalEloChange > 0 ? 'text-green-600' :
-                      group.totalEloChange < 0 ? 'text-red-600' : 'text-gray-600'
-                    }">
-                      ${group.totalEloChange > 0 ? '+' : ''}${group.totalEloChange} ELO
-                    </div>
-                    <div class="text-xs text-gray-500">${group.matches.length} Spiele</div>
+                    <div class="text-sm font-semibold ${tone(total)}">${signed(total)} ELO</div>
+                    <div class="text-xs text-gray-500">${matches.length} Spiele</div>
                   </div>
                 </div>
               </div>
-
-              <!-- Matches Table -->
               <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200">
-                  <thead class="bg-gray-50">
-                    <tr>
-                      <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Gegner/Partner
-                      </th>
-                      <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Ergebnis
-                      </th>
-                      <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        ELO
-                      </th>
-                      <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Typ
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody class="bg-white divide-y divide-gray-200">
-          `;
-          
-          group.matches.forEach(match => {
-            const isPlayerTeam1 = match.p1 === player.id || match.p11 === player.id;
-            const won = isPlayerTeam1 ? match.score1 > match.score2 : match.score2 > match.score1;
-            const lost = isPlayerTeam1 ? match.score1 < match.score2 : match.score2 < match.score1;
-            
-            // Partner und Gegner für Doppel bestimmen
-            let partnerInfo = { name: '', id: null };
-            let opponentInfo = [];
-            
-            if (match.type === 1) {
-              // Einzel
-              if (isPlayerTeam1) {
-                opponentInfo = [{ 
-                  name: `${match.p2_firstName || 'Unknown'} ${match.p2_lastName || ''}`, 
-                  id: match.p2 
-                }];
-              } else {
-                opponentInfo = [{ 
-                  name: `${match.p1_firstName || 'Unknown'} ${match.p1_lastName || ''}`, 
-                  id: match.p1 
-                }];
-              }
-            } else {
-              // Doppel
-              if (isPlayerTeam1) {
-                // Spieler ist in Team 1
-                if (match.p1 === player.id) {
-                  partnerInfo = { 
-                    name: `${match.p11_firstName || 'Unknown'} ${match.p11_lastName || ''}`, 
-                    id: match.p11 
-                  };
-                } else {
-                  partnerInfo = { 
-                    name: `${match.p1_firstName || 'Unknown'} ${match.p1_lastName || ''}`, 
-                    id: match.p1 
-                  };
-                }
-                opponentInfo = [
-                  { name: `${match.p2_firstName || 'Unknown'} ${match.p2_lastName || ''}`, id: match.p2 },
-                  { name: `${match.p22_firstName || 'Unknown'} ${match.p22_lastName || ''}`, id: match.p22 }
-                ];
-              } else {
-                // Spieler ist in Team 2
-                if (match.p2 === player.id) {
-                  partnerInfo = { 
-                    name: `${match.p22_firstName || 'Unknown'} ${match.p22_lastName || ''}`, 
-                    id: match.p22 
-                  };
-                } else {
-                  partnerInfo = { 
-                    name: `${match.p2_firstName || 'Unknown'} ${match.p2_lastName || ''}`, 
-                    id: match.p2 
-                  };
-                }
-                opponentInfo = [
-                  { name: `${match.p1_firstName || 'Unknown'} ${match.p1_lastName || ''}`, id: match.p1 },
-                  { name: `${match.p11_firstName || 'Unknown'} ${match.p11_lastName || ''}`, id: match.p11 }
-                ];
-              }
-            }
-            
-            newTournamentsHtml += `
-              <tr class="${won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}">
-                <td class="px-4 py-3 text-sm text-gray-900">
-                  <div>
-                    ${match.type === 2 && partnerInfo.name ? `
-                      <div class="text-xs text-blue-600 mb-1">
-                        Partner: <a href="/players/${Number(partnerInfo.id)}/" class="hover:underline font-medium">${esc(partnerInfo.name)}</a>
-                      </div>
-                    ` : ''}
-                    <div class="flex flex-wrap gap-1">
-                      <span class="text-gray-600">vs.</span>
-                      ${opponentInfo.map((opponent, idx) => `
-                        <span>
-                          <a href="/players/${Number(opponent.id)}/" class="text-gray-900 hover:text-blue-600 hover:underline font-medium">
-                            ${esc(opponent.name)}
-                          </a>
-                          ${idx < opponentInfo.length - 1 ? '<span class="text-gray-500 mx-1">/</span>' : ''}
+                  <thead class="bg-gray-50"><tr>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Gegner/Partner</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ergebnis</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ELO</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Typ</th>
+                  </tr></thead>
+                  <tbody class="bg-white divide-y divide-gray-200">`;
+          for (const [type, own, opp, partner, opponents, rating, change] of matches) {
+            const won = own > opp, lost = own < opp;
+            html += `
+                    <tr class="${won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}">
+                      <td class="px-4 py-3 text-sm text-gray-900">
+                        ${type === 2 && partner != null ? `<div class="text-xs text-blue-600 mb-1">Partner: ${link(names, partner, 'hover:underline font-medium')}</div>` : ''}
+                        <div class="flex flex-wrap gap-1"><span class="text-gray-600">vs.</span>
+                          ${opponents.map(o => link(names, o, 'text-gray-900 hover:text-blue-600 hover:underline font-medium')).join('<span class="text-gray-500 mx-1">/</span>')}
+                        </div>
+                      </td>
+                      <td class="px-4 py-3 whitespace-nowrap">
+                        <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full ${won ? 'bg-green-100 text-green-800' : lost ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'}">
+                          ${own}:${opp} ${won ? 'Sieg' : lost ? 'Niederlage' : 'Unentschieden'}
                         </span>
-                      `).join('')}
-                    </div>
-                  </div>
-                </td>
-                <td class="px-4 py-3 whitespace-nowrap">
-                  <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                    won ? 'bg-green-100 text-green-800' :
-                    lost ? 'bg-red-100 text-red-800' :
-                    'bg-yellow-100 text-yellow-800'
-                  }">
-                    ${isPlayerTeam1 ? `${match.score1}:${match.score2}` : `${match.score2}:${match.score1}`}
-                    ${won ? ' Sieg' : lost ? ' Niederlage' : ' Unentschieden'}
-                  </span>
-                </td>
-                <td class="px-4 py-3 whitespace-nowrap text-sm">
-                  ${match.eloData ? `
-                    <div>
-                      <div class="font-medium text-gray-900">
-                        ${Math.round(match.eloData.combined_rating || 1500)}
-                      </div>
-                      <div class="text-xs ${
-                        (match.eloData.combined_change || 0) > 0 ? 'text-green-600' :
-                        (match.eloData.combined_change || 0) < 0 ? 'text-red-600' : 'text-gray-500'
-                      }">
-                        ${(match.eloData.combined_change || 0) > 0 ? '+' : ''}${Math.round(match.eloData.combined_change || 0)}
-                      </div>
-                    </div>
-                  ` : '<div class="text-gray-400">-</div>'}
-                </td>
-                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                  ${match.type === 1 ? 'Einzel' : 'Doppel'}
-                </td>
-              </tr>
-            `;
-          });
-          
-          newTournamentsHtml += `
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          `;
-        });
-        
-        // Füge alle neuen Turniere mit vollständigen Match-Details hinzu
-        tournamentsContainer.insertAdjacentHTML('beforeend', newTournamentsHtml);
-        
-        // Update Counter
-        tournamentsCount.textContent = allGroupedMatches.length;
-        
-        // Verstecke Button da alle Turniere geladen sind
-        loadAllContainer.style.display = 'none';
-        
-        // Zeige Erfolgs-Nachricht
-        const successMessage = document.createElement('div');
-        successMessage.className = 'text-center py-4';
-        successMessage.innerHTML = `
-          <div class="inline-flex items-center px-4 py-2 rounded-md bg-green-100 text-green-800 text-sm font-medium">
-            <svg class="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
-              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>
-            </svg>
-            Alle ${allGroupedMatches.length} Turniere mit vollständigen Match-Details geladen!
-          </div>
-        `;
-        tournamentsContainer.appendChild(successMessage);
+                      </td>
+                      <td class="px-4 py-3 whitespace-nowrap text-sm">
+                        ${rating != null ? `<div class="font-medium text-gray-900">${rating}</div><div class="text-xs ${tone(change)}">${signed(change)}</div>` : '<div class="text-gray-400">-</div>'}
+                      </td>
+                      <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">${type === 1 ? 'Einzel' : 'Doppel'}</td>
+                    </tr>`;
+          }
+          html += '</tbody></table></div></div>';
+        }
+        container.insertAdjacentHTML('beforeend', html);
       }
     });
   </script>
