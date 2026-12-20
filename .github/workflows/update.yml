@@ -1,0 +1,97 @@
+# Nightly: scrape new TFVB results, recompute ELO, build the static site and
+# deploy it to GitHub Pages.
+#
+# The SQLite database is too big to commit on every run, so it lives as an
+# asset of the GitHub release "database" (db-tfvb.sqlite.gz). Each run
+# downloads it, scrapes, and uploads the new version (the previous one is kept
+# as db-tfvb.previous.sqlite.gz).
+name: Update ratings and deploy
+
+on:
+  schedule:
+    - cron: '17 3 * * *' # 04:17 / 05:17 Berlin
+  workflow_dispatch:
+    inputs:
+      refresh_days:
+        description: 'Re-scrape stored competitions of the last N days'
+        default: '45'
+      tournament_seasons:
+        description: 'Tournament season ids (space separated, see tfvb.de/index.php/turniere)'
+        default: '23 24'
+
+permissions:
+  contents: write # upload the database to the release
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: database
+  DB: db-tfvb.sqlite
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Download database
+        run: |
+          gh release download "$RELEASE_TAG" --pattern "$DB.gz" --output "$DB.gz"
+          gunzip -k "$DB.gz"
+          mv "$DB.gz" db-tfvb.previous.sqlite.gz
+
+      - name: Scrape
+        # exit code 2 = some pages failed to download; the rest is still stored
+        run: |
+          set +e
+          npm run scrape -- "$DB" \
+            -l sources/tfvb-league.sources \
+            -t ${{ inputs.tournament_seasons || '23 24' }} \
+            --refresh-days ${{ inputs.refresh_days || '45' }}
+          rc=$?
+          [ $rc -eq 0 ] || [ $rc -eq 2 ]
+
+      - name: Verify stored ELO matches a fresh recomputation
+        run: npm run verify:elo -- "$DB"
+
+      - name: Upload database
+        run: |
+          sqlite3 "$DB" 'VACUUM'
+          gzip -9 -k -f "$DB"
+          gh release upload "$RELEASE_TAG" "$DB.gz" db-tfvb.previous.sqlite.gz --clobber
+
+      - name: Build site
+        run: npm run build
+        env:
+          PUBLIC_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

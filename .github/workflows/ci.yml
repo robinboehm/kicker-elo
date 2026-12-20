@@ -1,0 +1,23 @@
+# On every push / PR: unit tests, typecheck, and the parity check of the ELO
+# engine against the database written by the original C++ scraper
+# (baseline/db-tfvb-cpp.sqlite, 09.08.2025, unchanged since).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - name: ELO parity with the original C++ implementation
+        run: npm run verify:elo -- baseline/db-tfvb-cpp.sqlite

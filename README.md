@@ -1,152 +1,76 @@
-# 🏓 Kicker ELO - Modern
+# Kicker ELO (Berlin)
 
-A modern rewrite of the Kicker ELO Rating System using Astro, TypeScript, and Tailwind CSS.
+ELO-Ranglisten für Berliner Tischfußballspieler, berechnet aus den öffentlichen
+Liga- und Turnierergebnissen auf [tfvb.de](https://tfvb.de). Nachfolger von
+[wheeland.de/elo/ber](https://wheeland.de/elo/ber) (Original: [wheeland/kicker-elo](https://github.com/wheeland/kicker-elo),
+C++/Qt, liegt unverändert unter `legacy/`).
 
-## 🚀 Features
+- **Scraper** (Node/TypeScript, `src/scraper/`) lädt neue Spiele in eine SQLite-Datenbank und berechnet die ELO-Werte neu.
+- **Website** (Astro, statisch, `src/pages/`) wird aus dieser Datenbank gebaut.
+- **GitHub Action** (`.github/workflows/update.yml`) macht das jede Nacht und deployt auf GitHub Pages.
 
-- **Static Site Generation** with Astro for blazing fast performance
-- **TypeScript** for type-safe development
-- **Tailwind CSS** for modern, responsive design
-- **SQLite Integration** for data persistence
-- **Node.js Scraper** to collect match data from TFVB/DTFB
-- **ELO Rating System** for player rankings
+## Nachvollziehbarkeit der ELO-Werte
 
-## 📁 Project Structure
+Die Berechnung ist ein bitgenauer Port von `legacy/scraper/database.cpp`:
 
-```
-├── src/
-│   ├── components/          # Reusable Astro components
-│   ├── layouts/            # Page layouts
-│   ├── pages/              # Astro pages (routes)
-│   ├── database/           # Database utilities
-│   ├── scraper/            # TypeScript scraper
-│   ├── types/              # TypeScript type definitions
-│   └── utils/              # Utility functions
-├── legacy/                 # Original C++/Qt code (preserved)
-├── public/                 # Static assets
-└── dist/                   # Built site output
-```
+- Reihenfolge: Spieltag (ohne Uhrzeit), dann Wettbewerbs-ID, dann Position im Spielbericht.
+- Alle Spieler eines Spiels werden gegen die Werte **vor** dem Spiel gerechnet.
+- Arithmetik in 32-Bit-Float wie im C++-Original, Rundung wie Qt `qRound`.
+- k = 18 (Liga, 2 Sätze), k = 24 (Turnier); halber k-Faktor für 1-Satz-Spiele und Mini-Challenger.
 
-## 🛠️ Development
+`npm run verify:elo -- <db>` rechnet alle Werte aus den gespeicherten Spielen neu und vergleicht sie
+mit den gespeicherten Tabellen. Gegen die Datenbank des C++-Scrapers (Stand 09.08.2025, 201.908 Spiele)
+sind `elo_current`, `elo_separate`, `elo_combined`, `played_matches` und `player_vs_player_stats`
+zu 100 % identisch. Die CI prüft das bei jedem Push gegen `baseline/db-tfvb-cpp.sqlite`.
 
-### Prerequisites
+Die Parser (`src/scraper/scrape-utils.ts`) folgen `league.cpp`/`tournament.cpp` Zeile für Zeile,
+inklusive der gumbo-Eigenheiten (`src/scraper/html.ts`). `npm run validate:scrape -- <db>` lädt eine
+Stichprobe bereits gespeicherter Spiele neu und vergleicht sie mit der Datenbank.
 
-- Node.js 18+ 
-- npm or yarn
-- SQLite database (existing `db-tfvb.sqlite`)
-
-### Setup
+## Entwicklung
 
 ```bash
-# Install dependencies
-npm install
-
-# Start development server
-npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
+npm ci
+npm test                 # Parser- und ELO-Tests
+npm run dev              # Website lokal (liest ./db-tfvb.sqlite)
+npm run build            # statischer Build nach dist/
 ```
 
-### Scraper Usage
-
-The scraper has been ported from C++/Qt to Node.js/TypeScript:
+Die aktuelle Datenbank liegt als Asset am GitHub-Release `database`:
 
 ```bash
-# Run scraper with league sources
-npm run scraper:dev -- ./db-tfvb.sqlite -l tfvb-league.sources
-
-# Run scraper with tournaments
-npm run scraper:dev -- ./db-tfvb.sqlite -t 15 -s tfvb
-
-# Build scraper for production
-npm run scraper:build
+gh release download database --pattern db-tfvb.sqlite.gz && gunzip db-tfvb.sqlite.gz
 ```
-
-### Available Scripts
-
-- `npm run dev` - Start Astro dev server
-- `npm run build` - Build static site
-- `npm run preview` - Preview built site
-- `npm run scraper:dev` - Run TypeScript scraper
-- `npm run scraper:build` - Build scraper to JavaScript
-
-## 📊 Database Schema
-
-The project uses the existing SQLite schema:
-
-- **players** - Player information (ID from TFVB)
-- **competitions** - League games and tournaments
-- **matches** - Individual matches (single/double)
-- **played_matches** - Player-match relationships
-- **elo_current** - Current ELO ratings
-- **elo_separate** - Historical ELO changes (separate single/double)
-- **elo_combined** - Historical ELO changes (combined rating)
-- **player_vs_player_stats** - Head-to-head statistics
-
-## 🎯 Migration from Legacy
-
-The legacy C++/Qt code has been preserved in the `legacy/` directory. Key improvements in the modern version:
-
-### Frontend
-- **C++/Qt** → **Astro + TypeScript**
-- **Custom CSS** → **Tailwind CSS**
-- **Desktop App** → **Static Website**
 
 ### Scraper
-- **C++/Qt + Gumbo Parser** → **Node.js + Cheerio**
-- **QNetworkAccessManager** → **node-fetch**
-- **Custom HTTP handling** → **Modern async/await**
 
-### Benefits
-- 📱 **Mobile-friendly** responsive design
-- ⚡ **Faster** static site generation
-- 🔧 **Easier deployment** (any static host)
-- 👨‍💻 **Better DX** with TypeScript and modern tooling
-- 🌐 **Web-native** instead of desktop-only
-
-## 🚀 Deployment
-
-### Static Hosting (Recommended)
-- Vercel
-- Netlify  
-- GitHub Pages
-- Firebase Hosting
-
-### Build Command
 ```bash
-npm run build
+# Ligen/Pokale aus der Source-Datei, Turniere der Saisons 23 (2025/26) und 24 (2026/27)
+npm run scrape -- ./db-tfvb.sqlite -l sources/tfvb-league.sources -t 23 24
+
+# zusätzlich Spiele der letzten 45 Tage neu laden (nachgetragene Ergebnisse, Korrekturen)
+npm run scrape -- ./db-tfvb.sqlite -l sources/tfvb-league.sources -t 24 --refresh-days 45
+
+# neue Saisons/Wettbewerbe von tfvb.de in die Source-Datei übernehmen
+npm run sources:discover -- sources/tfvb-league.sources
 ```
 
-### Output
-Static files in `dist/` directory
+Turnier-Saison-IDs (`-t`) entsprechen dem Saisonfilter auf tfvb.de/index.php/turniere
+(24 = 2026/27, 23 = 2025/26, 21 = 2024/25, 20 = 2023/24, …).
 
-## 🔄 Future Enhancements
+Es werden nur Berliner Wettbewerbe gezählt (TFVB): Ligen, Pokal/B-Pokal, Relegation,
+Regionalliga-Qualifikation und TFVB-Ranglistenturniere. DTFB-Quellen (`sources/dtfb-league.sources`)
+gehören nicht in die Berliner Liste.
 
-- [ ] Real-time data updates
-- [ ] Player profile pages
-- [ ] Match history visualization
-- [ ] Tournament brackets
-- [ ] Firebase/PostgreSQL migration
-- [ ] API endpoints for dynamic data
-- [ ] User authentication
-- [ ] Match result submission
+### Unterschiede zum C++-Scraper
 
-## 📝 License
+- Spiele, die bereits gespeichert sind, können mit `--refresh-days` neu geladen werden; geänderte Spielberichte
+  ersetzen dann die alten Matches. Der C++-Scraper hat ein Spiel nie wieder angefasst, sobald es Matches hatte.
+- Downloads laufen sequenziell mit Pause und Retries; dieselbe Begegnung in mehreren Quellen wird nur einmal gespeichert.
+- Turniere werden nur geladen, wenn `-t` angegeben ist (wie im Original).
 
-This project maintains the same license as the original kicker-elo project.
+## Deployment
 
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Submit a pull request
-
----
-
-**Original Project**: [wheeland/kicker-elo](https://github.com/wheeland/kicker-elo)  
-**Modern Fork**: [robinboehm/kicker-elo](https://github.com/robinboehm/kicker-elo)
+1. GitHub Pages für das Repository aktivieren (Source: GitHub Actions).
+2. Release `database` mit `db-tfvb.sqlite.gz` anlegen (Startpunkt: die erste vollständig gecrawlte Datenbank).
+3. Optional die Repository-Variable `CONTACT_EMAIL` setzen (Kontakt für Löschanfragen auf der Info-Seite).

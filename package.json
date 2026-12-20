@@ -5,20 +5,21 @@
   "description": "Modern Kicker ELO Rating System with Astro, TypeScript and Tailwind",
   "scripts": {
     "dev": "astro dev",
-    "start": "astro dev",
     "build": "astro check && astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "scraper:dev": "tsx src/scraper/main.ts -- ./db-tfvb.sqlite -l ./tfvb-league.sources",
-    "scraper:build": "tsc -p src/scraper/tsconfig.json",
-    "db:migrate": "tsx src/database/migrate.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit -p src/scraper/tsconfig.json",
+    "scrape": "tsx src/scraper/main.ts",
+    "verify:elo": "tsx src/scraper/verify-elo.ts",
+    "validate:scrape": "tsx src/scraper/validate-scrape.ts",
+    "sources:discover": "tsx src/scraper/discover-sources.ts"
   },
   "dependencies": {
     "astro": "^5.13.7",
     "better-sqlite3": "^11.3.0",
     "cheerio": "^1.0.0",
-    "commander": "^12.1.0",
-    "node-fetch": "^3.3.2"
+    "commander": "^12.1.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.4",
@@ -28,5 +29,8 @@
     "tailwindcss": "^3.4.13",
     "tsx": "^4.19.1",
     "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
