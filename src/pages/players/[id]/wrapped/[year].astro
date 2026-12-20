@@ -1,0 +1,459 @@
+---
+import { WRAPPED_YEARS, wrappedData } from '../../../../database/wrapped';
+import type { Wrapped, WrappedMatch, CountedPerson, TopStat, YearSummary } from '../../../../database/wrapped';
+
+export function getStaticPaths() {
+  const data = wrappedData('./db-tfvb.sqlite');
+  return WRAPPED_YEARS.flatMap((year) =>
+    data.activePlayers(year).map((id) => ({
+      params: { id: String(id), year: String(year) },
+      props: { w: data.build(id, year)! },
+    }))
+  );
+}
+
+const { w } = Astro.props as { w: Wrapped };
+const s = w.summary;
+const tm = w.timeMachine;
+const name = `${w.player.firstName} ${w.player.lastName}`.trim();
+const first = w.player.firstName || name;
+const playerUrl = `/players/${w.player.id}/`;
+const pageUrl = new URL(`/players/${w.player.id}/wrapped/${w.year}/`, Astro.site).toString();
+
+const nf = new Intl.NumberFormat('de-DE');
+const n = (v: number) => nf.format(v);
+const date = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Intl.DateTimeFormat('de-DE', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+};
+const elo = (v: number) => String(v);
+const signed = (v: number) => (v > 0 ? `+${n(v)}` : v < 0 ? `−${n(-v)}` : '±0');
+const winRate = (x: YearSummary) => (x.games ? Math.round((x.wins / x.games) * 100) : 0);
+const resultText = (m: WrappedMatch) => {
+  const word = m.result === 'W' ? 'Sieg' : m.result === 'L' ? 'Niederlage' : 'Unentschieden';
+  return m.score ? `${m.score[0]}:${m.score[1]} · ${word}` : word;
+};
+const topLine = (t: TopStat) => (t.topPercent != null ? `Top ${t.topPercent} %` : null);
+
+const sameDay =
+  s.first.game && [s.first.win, s.first.loss].every((m) => !m || m.date === s.first.game!.date);
+
+const bestTop = [w.top.games, w.top.wins, w.top.careerGames]
+  .map((t) => t.topPercent)
+  .filter((p): p is number => p != null)
+  .sort((a, b) => a - b)[0];
+const description =
+  `${n(s.games)} Spiele, ${n(s.wins)} Siege` + (bestTop != null ? `, Top ${bestTop} % Berlins` : '') +
+  ` – das Kicker-Jahr ${w.year} von ${name}.`;
+const title = `Kicker Wrapped ${w.year} – ${name}`;
+
+interface MostCard { emoji: string; label: string; p: CountedPerson | null; detail: (p: CountedPerson) => string }
+const mostCards = (x: YearSummary): MostCard[] => [
+  { emoji: '🏆', label: 'Meiste Siege gegen', p: x.most.winsAgainst, detail: (p) => `${n(p.count)} Siege in ${n(p.games)} Spielen` },
+  { emoji: '😤', label: 'Meiste Niederlagen gegen', p: x.most.lossesAgainst, detail: (p) => `${n(p.count)} Niederlagen in ${n(p.games)} Spielen` },
+  { emoji: '🤝', label: 'Am meisten gedoppelt mit', p: x.most.partner, detail: (p) => `${n(p.count)} Doppel zusammen` },
+  { emoji: '⚔️', label: 'Am meisten gespielt gegen', p: x.most.opponent, detail: (p) => `${n(p.count)} Spiele gegeneinander` },
+];
+
+// The first game is often also the first win or loss: show it once.
+const firsts: { emoji: string; label: string; m: WrappedMatch }[] = [];
+for (const [emoji, label, m] of [
+  ['🎬', 'Erstes Spiel', s.first.game],
+  ['🥳', 'Erster Sieg', s.first.win],
+  ['🫠', 'Erste Niederlage', s.first.loss],
+] as const) {
+  if (!m) continue;
+  const same = firsts.find((f) => f.m.id === m.id);
+  if (same) same.label += ` = ${label.replace('Erster', 'erster').replace('Erste', 'erste')}`;
+  else firsts.push({ emoji, label, m });
+}
+
+const tops: { label: string; t: TopStat; low: string }[] = [
+  { label: `Spiele ${w.year}`, t: w.top.games, low: 'Spiele – jedes einzelne zählt!' },
+  { label: `Siege ${w.year}`, t: w.top.wins, low: 'Siege – da geht nächstes Jahr noch mehr!' },
+  { label: 'Spiele insgesamt', t: w.top.careerGames, low: 'Spiele in deiner Kicker-Laufbahn – und es werden mehr!' },
+];
+
+const rankDelta = tm && tm.rank != null && s.rank != null ? tm.rank - s.rank : null;
+const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.eloEnd : null;
+---
+
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1e0b3a" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={pageUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={pageUrl} />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <div class="progress" aria-hidden="true"></div>
+    <div class="toolbar">
+      <a href={playerUrl} class="close" aria-label="Zur Spielerseite">✕</a>
+      <button type="button" class="toggle" data-toggle>Alles auf einer Seite</button>
+    </div>
+
+    <main class="deck">
+      <!-- 1. Intro -->
+      <section class="slide c1">
+        <p class="kicker">Kicker Wrapped {w.year}</p>
+        <h1 class="huge">Dein Kicker-Jahr {w.year},<br /><span class="hl">{first}</span></h1>
+        <p class="lead">Wir haben alle deine Spiele aus Berliner Liga und Turnieren durchgezählt. Bereit?</p>
+        <p class="hint">Tippe rechts, um weiterzublättern →</p>
+      </section>
+
+      <!-- 2. The year in numbers -->
+      <section class="slide c2">
+        <p class="kicker">Dein Jahr in Zahlen</p>
+        <p class="giant">{n(s.games)}</p>
+        <p class="lead">Spiele an {n(s.days)} {s.days === 1 ? 'Tag' : 'Tagen'}</p>
+        <div class="grid3">
+          <div class="stat"><span class="v win">{n(s.wins)}</span><span class="l">Siege</span></div>
+          <div class="stat"><span class="v loss">{n(s.losses)}</span><span class="l">Niederlagen</span></div>
+          <div class="stat"><span class="v">{n(s.draws)}</span><span class="l">Unentschieden</span></div>
+        </div>
+        <p class="small">{n(s.doubles)} Doppel · {n(s.singles)} Einzel · {winRate(s)} % Siegquote</p>
+        {s.eloStart != null && s.eloEnd != null && (
+          <p class="small">ELO: {elo(s.eloStart)} → <strong>{elo(s.eloEnd)}</strong> ({signed(s.eloEnd - s.eloStart)})</p>
+        )}
+      </section>
+
+      <!-- 3. Firsts -->
+      <section class="slide c3">
+        <p class="kicker">Erste Male {w.year}</p>
+        {sameDay
+          ? <h2 class="big">Alles an einem Tag: {date(s.first.game!.date)}</h2>
+          : <h2 class="big">So ging dein Jahr los</h2>}
+        <div class="cards">
+          {firsts.map((f) => (
+            <div class="card">
+              <p class="card-t"><span class="emo">{f.emoji}</span> {f.label}</p>
+              {!sameDay && <p class="card-date">{date(f.m!.date)}</p>}
+              <p class="card-c">{f.m!.competition}</p>
+              <p class="card-p">
+                {f.m!.partner && (<>mit <a href={`/players/${f.m!.partner.id}/`}>{f.m!.partner.name}</a> </>)}
+                gegen {f.m!.opponents.map((o, i) => (<>{i > 0 && ' & '}<a href={`/players/${o.id}/`}>{o.name}</a></>))}
+              </p>
+              <p class={`card-r r${f.m!.result}`}>{resultText(f.m!)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- 4. Most -->
+      <section class="slide c4">
+        <p class="kicker">Deine Leute {w.year}</p>
+        <h2 class="big">Mit wem und gegen wen?</h2>
+        <div class="cards two">
+          {mostCards(s).filter((c) => c.p).map((c) => (
+            <div class="card">
+              <p class="card-t"><span class="emo">{c.emoji}</span> {c.label}</p>
+              <p class="card-name"><a href={`/players/${c.p!.id}/`}>{c.p!.name}</a></p>
+              <p class="card-p">{c.detail(c.p!)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- 5. Top statistics -->
+      <section class="slide c5">
+        <p class="kicker">Im Berlin-Vergleich</p>
+        <h2 class="big">Unter {n(w.top.games.of)} aktiven Spieler:innen {w.year}</h2>
+        <div class="cards">
+          {tops.map((x) => (
+            <div class="card">
+              <p class="card-t">{x.label}</p>
+              {topLine(x.t)
+                ? (<>
+                    <p class="card-top">{topLine(x.t)}</p>
+                    <p class="card-p">{n(x.t.value)} – damit bist du unter den Top {x.t.topPercent} % Berlins (Platz {n(x.t.rank)})</p>
+                  </>)
+                : (<>
+                    <p class="card-top">{n(x.t.value)}</p>
+                    <p class="card-p">{x.low}</p>
+                  </>)}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {tm && (
+        <section class="slide c6">
+          <p class="kicker">⏳ Zeitmaschine: {tm.year}</p>
+          <h2 class="big">Genau zehn Jahre her …</h2>
+          <p class="lead">{n(tm.games)} Spiele · {n(tm.wins)} Siege · {n(tm.losses)} Niederlagen · {n(tm.draws)} Unentschieden</p>
+          {tm.first.game && (
+            <div class="card">
+              <p class="card-t"><span class="emo">🎬</span> Dein erstes Spiel {tm.year}</p>
+              <p class="card-date">{date(tm.first.game.date)}</p>
+              <p class="card-c">{tm.first.game.competition}</p>
+              <p class="card-p">
+                {tm.first.game.partner && (<>mit <a href={`/players/${tm.first.game.partner.id}/`}>{tm.first.game.partner.name}</a> </>)}
+                gegen {tm.first.game.opponents.map((o, i) => (<>{i > 0 && ' & '}<a href={`/players/${o.id}/`}>{o.name}</a></>))}
+              </p>
+              <p class={`card-r r${tm.first.game.result}`}>{resultText(tm.first.game)}</p>
+            </div>
+          )}
+          <div class="cards two compact">
+            {mostCards(tm).filter((c) => c.p).map((c) => (
+              <div class="card">
+                <p class="card-t"><span class="emo">{c.emoji}</span> {c.label}</p>
+                <p class="card-name"><a href={`/players/${c.p!.id}/`}>{c.p!.name}</a></p>
+                <p class="card-p">{c.detail(c.p!)}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {tm && (
+        <section class="slide c7">
+          <p class="kicker">{tm.year} vs. {w.year}</p>
+          <h2 class="big">Was zehn Jahre aus dir gemacht haben</h2>
+          {tm.rank != null && s.rank != null && (
+            <div class="versus">
+              <div><span class="year">{tm.year}</span><span class="pl">Platz</span><span class="vv">{n(tm.rank)}</span><span class="of">von {n(tm.activePlayers)}</span></div>
+              <div class="arrow">→</div>
+              <div><span class="year">{w.year}</span><span class="pl">Platz</span><span class="vv hl">{n(s.rank)}</span><span class="of">von {n(s.activePlayers)}</span></div>
+            </div>
+          )}
+          {rankDelta != null && (
+            <p class="lead">
+              {rankDelta > 0 ? `${n(rankDelta)} Plätze nach oben geklettert! 🚀`
+                : rankDelta < 0 ? `${n(-rankDelta)} Plätze – die Konkurrenz schläft nicht. 💪`
+                : 'Genau derselbe Platz – Konstanz ist auch eine Kunst. 🧘'}
+            </p>
+          )}
+          <div class="grid3">
+            {eloDelta != null && (
+              <div class="stat"><span class={`v ${eloDelta >= 0 ? 'win' : 'loss'}`}>{signed(eloDelta)}</span><span class="l">ELO ({elo(tm.eloEnd!)} → {elo(s.eloEnd!)})</span></div>
+            )}
+            <div class="stat"><span class="v sm">{n(tm.games)} → {n(s.games)}</span><span class="l">Spiele im Jahr</span></div>
+            <div class="stat"><span class="v sm">{winRate(tm)} → {winRate(s)} %</span><span class="l">Siegquote</span></div>
+          </div>
+          <p class="small">Platz = Rang nach ELO am Ende des Jahres unter allen, die in dem Jahr gespielt haben{w.year === new Date().getFullYear() ? ` (${w.year}: Stand heute)` : ''}.</p>
+        </section>
+      )}
+
+      <!-- Finale -->
+      <section class="slide c8">
+        <p class="kicker">Das war {w.year}</p>
+        <div class="summary">
+          <p class="sum-name">{name}</p>
+          <div class="grid3">
+            <div class="stat"><span class="v">{n(s.games)}</span><span class="l">Spiele</span></div>
+            <div class="stat"><span class="v win">{n(s.wins)}</span><span class="l">Siege</span></div>
+            <div class="stat"><span class="v">{s.eloEnd != null ? elo(s.eloEnd) : '–'}</span><span class="l">ELO</span></div>
+          </div>
+          {s.most.partner && <p class="small">🤝 Lieblingspartner:in: {s.most.partner.name}</p>}
+          {bestTop != null && <p class="small">🏅 Top {bestTop} % Berlins</p>}
+          <p class="small url">elo.tfcb.de</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn primary" data-share data-title={title} data-text={description}>Teilen</button>
+          <a class="btn" href={playerUrl}>Zur Spielerseite</a>
+          <a class="btn" href="/">Zur Rangliste</a>
+        </div>
+        <p class="small share-msg" data-share-msg aria-live="polite"></p>
+      </section>
+    </main>
+
+    <script>
+      const root = document.documentElement;
+      root.classList.add('js');
+      const slides = [...document.querySelectorAll<HTMLElement>('.slide')];
+      const progress = document.querySelector<HTMLElement>('.progress')!;
+      const toggle = document.querySelector<HTMLButtonElement>('[data-toggle]')!;
+      let index = 0;
+
+      progress.innerHTML = slides.map(() => '<span><i></i></span>').join('');
+      const bars = [...progress.querySelectorAll('span')];
+
+      function show(i: number) {
+        index = Math.max(0, Math.min(slides.length - 1, i));
+        slides.forEach((s, k) => s.classList.toggle('active', k === index));
+        bars.forEach((b, k) => b.classList.toggle('done', k <= index));
+      }
+      const story = () => root.classList.contains('story');
+      function setStory(on: boolean) {
+        root.classList.toggle('story', on);
+        toggle.textContent = on ? 'Alles auf einer Seite' : 'Als Story ansehen';
+        if (on) show(index);
+        else window.scrollTo(0, 0);
+      }
+
+      setStory(true);
+
+      toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setStory(!story());
+      });
+
+      document.querySelector('.deck')!.addEventListener('click', (e) => {
+        if (!story()) return;
+        if ((e.target as HTMLElement).closest('a, button')) return;
+        const x = (e as MouseEvent).clientX;
+        show(index + (x < window.innerWidth * 0.3 ? -1 : 1));
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (!story()) return;
+        if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); show(index + 1); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); show(index - 1); }
+      });
+
+      let startX = 0, startY = 0;
+      document.addEventListener('touchstart', (e) => {
+        startX = e.touches[0].clientX; startY = e.touches[0].clientY;
+      }, { passive: true });
+      document.addEventListener('touchend', (e) => {
+        if (!story()) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) show(index + (dx < 0 ? 1 : -1));
+      }, { passive: true });
+
+      const share = document.querySelector<HTMLButtonElement>('[data-share]')!;
+      const msg = document.querySelector<HTMLElement>('[data-share-msg]')!;
+      share.addEventListener('click', async () => {
+        const url = location.href.split('#')[0];
+        if (navigator.share) {
+          try { await navigator.share({ title: share.dataset.title, text: share.dataset.text, url }); } catch { /* cancelled */ }
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(url);
+          msg.textContent = 'Link kopiert!';
+        } catch {
+          msg.textContent = url;
+        }
+      });
+    </script>
+
+    <style is:global>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #fff;
+        background: #1e0b3a;
+        -webkit-font-smoothing: antialiased;
+      }
+      a { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+      .toolbar {
+        position: fixed; top: calc(env(safe-area-inset-top) + 14px); left: 12px; right: 12px;
+        display: flex; justify-content: space-between; align-items: center; z-index: 20; pointer-events: none;
+      }
+      .toolbar > * { pointer-events: auto; }
+      .close { text-decoration: none; font-size: 20px; width: 36px; height: 36px; display: grid; place-items: center;
+        border-radius: 50%; background: rgba(0,0,0,.25); }
+      .toggle { font: inherit; font-size: 13px; color: #fff; background: rgba(0,0,0,.25); border: 0; border-radius: 999px; padding: 8px 12px; cursor: pointer; display: none; }
+      .js .toggle { display: inline-block; }
+
+      .progress { display: none; }
+      .story .progress {
+        display: flex; gap: 4px; position: fixed; top: calc(env(safe-area-inset-top) + 6px); left: 10px; right: 10px; z-index: 21;
+      }
+      .progress span { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.3); overflow: hidden; }
+      .progress i { display: block; height: 100%; width: 0; background: #fff; transition: width .3s ease; }
+      .progress span.done i { width: 100%; }
+
+      .slide {
+        min-height: 100vh; min-height: 100svh;
+        padding: calc(env(safe-area-inset-top) + 70px) 22px calc(env(safe-area-inset-bottom) + 40px);
+        display: flex; flex-direction: column; justify-content: flex-start; gap: 14px;
+        max-width: 100%;
+      }
+      .slide > :first-child { margin-top: auto !important; }
+      .slide > :last-child { margin-bottom: auto !important; }
+      .slide > * { max-width: 560px; width: 100%; margin-left: auto !important; margin-right: auto !important; }
+      .story body { overflow: hidden; }
+      .story .slide { display: none; position: fixed; inset: 0; overflow-y: auto; user-select: none; -webkit-user-select: none; }
+      .story .slide.active { display: flex; animation: pop .45s cubic-bezier(.2,.8,.2,1); }
+      @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(12px); } to { opacity: 1; transform: none; } }
+      @media (prefers-reduced-motion: reduce) {
+        .story .slide.active { animation: none; }
+        .progress i { transition: none; }
+      }
+
+      .c1 { background: radial-gradient(circle at 20% 10%, #ff3d77 0, transparent 45%), radial-gradient(circle at 90% 90%, #6b2cff 0, transparent 50%), #1e0b3a; }
+      .c2 { background: linear-gradient(160deg, #00c2a8, #005f73); }
+      .c3 { background: linear-gradient(160deg, #ff8a00, #e52e71); }
+      .c4 { background: linear-gradient(160deg, #3a86ff, #8338ec); }
+      .c5 { background: linear-gradient(160deg, #111827, #3f1d6b); }
+      .c6 { background: linear-gradient(160deg, #6d4c41, #2d1b14); }
+      .c7 { background: linear-gradient(160deg, #ffbe0b, #fb5607); }
+      .c8 { background: radial-gradient(circle at 80% 0%, #ff3d77 0, transparent 50%), radial-gradient(circle at 0% 100%, #00c2a8 0, transparent 50%), #1e0b3a; }
+
+      .kicker { margin: 0; text-transform: uppercase; letter-spacing: .14em; font-size: 13px; font-weight: 700; opacity: .85; }
+      .huge { margin: 0; font-size: clamp(38px, 11vw, 64px); line-height: 1.02; font-weight: 900; letter-spacing: -.02em; }
+      .big { margin: 0; font-size: clamp(26px, 7.5vw, 40px); line-height: 1.08; font-weight: 850; letter-spacing: -.01em; }
+      .giant { margin: 0; font-size: clamp(90px, 32vw, 170px); line-height: .9; font-weight: 900; letter-spacing: -.04em; }
+      .lead { margin: 0; font-size: 19px; line-height: 1.35; font-weight: 600; }
+      .small { margin: 0; font-size: 15px; opacity: .9; line-height: 1.4; }
+      .hint { margin: 30px auto 0; font-size: 14px; opacity: .7; }
+      .hl { color: #ffd60a; }
+      .c7 .hl { color: #1e0b3a; }
+
+      .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+      .stat { background: rgba(255,255,255,.14); border-radius: 16px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+      .stat .v { font-size: clamp(20px, 6.5vw, 30px); font-weight: 900; }
+      .stat .l { font-size: 12px; opacity: .85; }
+      .stat .v.sm { font-size: clamp(17px, 5vw, 24px); white-space: nowrap; }
+      .v.win { color: #b9fbc0; }
+      .v.loss { color: #ffc9c9; }
+      .c7 .v.win, .c7 .v.loss { color: inherit; }
+
+      .cards { display: grid; gap: 10px; }
+      .cards.two { grid-template-columns: 1fr 1fr; }
+      .card { background: rgba(255,255,255,.15); border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; backdrop-filter: blur(4px); }
+      .card p { margin: 0; }
+      .card-t { font-weight: 800; font-size: 15px; }
+      .card-date { font-size: 14px; opacity: .9; }
+      .card-c { font-size: 13px; opacity: .8; }
+      .card-p { font-size: 14px; line-height: 1.35; }
+      .card-name { font-size: 19px; font-weight: 850; line-height: 1.15; }
+      .card-top { font-size: 34px; font-weight: 900; line-height: 1; }
+      .card-r { font-weight: 800; font-size: 15px; }
+      .rW::before { content: '✅ '; }
+      .rL::before { content: '❌ '; }
+      .rD::before { content: '🤝 '; }
+      .compact .card { padding: 10px 12px; }
+      .compact .card-name { font-size: 16px; }
+
+      .versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; text-align: center; }
+      .versus > div:not(.arrow) { background: rgba(255,255,255,.2); border-radius: 18px; padding: 14px 6px; display: flex; flex-direction: column; }
+      .versus .year { font-weight: 800; opacity: .85; }
+      .versus .pl { font-size: 13px; opacity: .85; }
+      .versus .vv { font-size: clamp(34px, 11vw, 52px); font-weight: 900; line-height: 1; }
+      .versus .of { font-size: 12px; opacity: .85; }
+      .versus .arrow { font-size: 30px; font-weight: 900; }
+
+      .summary { background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); border-radius: 24px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+      .sum-name { margin: 0; font-size: 28px; font-weight: 900; }
+      .url { font-weight: 800; letter-spacing: .05em; opacity: .7; }
+      .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+      .btn { font: inherit; font-weight: 800; font-size: 15px; padding: 12px 18px; border-radius: 999px; border: 2px solid rgba(255,255,255,.6); background: transparent; color: #fff; text-decoration: none; cursor: pointer; }
+      .btn.primary { background: #fff; color: #1e0b3a; border-color: #fff; }
+
+      @media (max-width: 380px) {
+        .cards.two { grid-template-columns: 1fr; }
+        .compact.cards.two { grid-template-columns: 1fr 1fr; }
+      }
+      @media (min-width: 800px) {
+        .slide { padding-left: 40px; padding-right: 40px; }
+      }
+    </style>
+  </body>
+</html>

@@ -1,0 +1,427 @@
+import Database from 'better-sqlite3';
+
+/**
+ * "Kicker Wrapped": a personal review of one year per player.
+ * See docs/superpowers/specs/2026-12-20-kicker-wrapped-design.md.
+ *
+ * Everything is computed from the same tables as the player page
+ * (competitions, matches, played_matches, elo_combined, elo_current).
+ * The order of matches is the order of the ELO computation (played_matches.id).
+ */
+
+/** Years with a wrapped page. The last one is the "current" year (/players/<id>/wrapped). */
+export const WRAPPED_YEARS = [2026];
+export const CURRENT_WRAPPED_YEAR = WRAPPED_YEARS[WRAPPED_YEARS.length - 1];
+/** The time machine looks this many years back. */
+export const TIME_MACHINE_YEARS = 10;
+
+export type Result = 'W' | 'L' | 'D';
+
+export interface WrappedMatch {
+  /** played_matches.id: same id = same game */
+  id: number;
+  /** ISO date of the competition, e.g. 2026-01-03 */
+  date: string;
+  competition: string;
+  /** true for tournaments: the stored score is only 1:0 / 0:1, so no score is shown */
+  tournament: boolean;
+  double: boolean;
+  /** Score from the player's point of view, null for tournaments */
+  score: [number, number] | null;
+  result: Result;
+  partner: PersonRef | null;
+  opponents: PersonRef[];
+}
+
+export interface PersonRef {
+  id: number;
+  name: string;
+}
+
+export interface CountedPerson extends PersonRef {
+  count: number;
+  /** Games against this person (for partners: games together on either side) */
+  games: number;
+}
+
+export interface Most {
+  winsAgainst: CountedPerson | null;
+  lossesAgainst: CountedPerson | null;
+  partner: CountedPerson | null;
+  opponent: CountedPerson | null;
+}
+
+export interface YearSummary {
+  year: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  singles: number;
+  doubles: number;
+  /** Days with at least one game */
+  days: number;
+  competitions: number;
+  first: { game: WrappedMatch | null; win: WrappedMatch | null; loss: WrappedMatch | null };
+  most: Most;
+  /** Combined ELO after the last game of the year (rounded) */
+  eloEnd: number | null;
+  /** Combined ELO before the first game of the year (rounded) */
+  eloStart: number | null;
+  /** Rank by eloEnd among everyone active in that year (1 = best) */
+  rank: number | null;
+  activePlayers: number;
+}
+
+export interface TopStat {
+  value: number;
+  rank: number;
+  of: number;
+  /** "Top X %", null if the player is in the lower half (then only the value is shown) */
+  topPercent: number | null;
+}
+
+export interface Wrapped {
+  player: { id: number; firstName: string; lastName: string };
+  year: number;
+  summary: YearSummary;
+  top: { careerGames: TopStat; games: TopStat; wins: TopStat };
+  /** The same year TIME_MACHINE_YEARS earlier, null if the player had no game then */
+  timeMachine: YearSummary | null;
+}
+
+interface Row {
+  pmid: number;
+  pid: number;
+  mtype: number;
+  score1: number;
+  score2: number;
+  p1: number;
+  p2: number;
+  p11: number;
+  p22: number;
+  ctype: number;
+  name: string | null;
+  cid: number;
+  year: number;
+  month: number;
+  day: number;
+  rating: number | null;
+  change: number | null;
+}
+
+const TOURNAMENT = 3;
+
+/** "Top X %": rank / count, rounded up to whole percent, at least 1 %; null when worse than 50 %. */
+export function topPercent(rank: number, of: number): number | null {
+  if (of <= 0) return null;
+  const pct = Math.max(1, Math.ceil((rank / of) * 100 - 1e-9));
+  return pct > 50 ? null : pct;
+}
+
+/** Rank = 1 + number of values strictly greater (ties share the best rank). */
+export function rankOf(value: number, all: number[]): number {
+  let better = 0;
+  for (const v of all) if (v > value) better++;
+  return better + 1;
+}
+
+function topStat(value: number, all: number[]): TopStat {
+  const rank = rankOf(value, all);
+  return { value, rank, of: all.length, topPercent: topPercent(rank, all.length) };
+}
+
+const iso = (y: number, m: number, d: number) =>
+  `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+interface Counter {
+  /** wins / losses / games against this person */
+  wins: number;
+  losses: number;
+  games: number;
+  /** games as partners */
+  partner: number;
+}
+
+/**
+ * Loads everything needed for the wrapped pages of the given years once
+ * (plus the time machine years) and builds the pages from memory.
+ */
+export class WrappedData {
+  private names = new Map<number, { firstName: string; lastName: string }>();
+  private currentElo = new Map<number, number>();
+  /** year -> player -> rows (in ELO order) */
+  private years = new Map<number, Map<number, Row[]>>();
+  /** player -> year -> games, for the career count */
+  private gamesPerYear = new Map<number, Map<number, number>>();
+  private summaries = new Map<string, YearSummary>();
+  private yearEnd = new Map<number, Map<number, number>>();
+
+  constructor(dbPath: string, wrappedYears: number[] = WRAPPED_YEARS) {
+    const db = new Database(dbPath, { readonly: true });
+    try {
+      for (const p of db.prepare('SELECT id, firstName, lastName FROM players').all() as any[]) {
+        this.names.set(p.id, { firstName: p.firstName, lastName: p.lastName });
+      }
+      for (const e of db.prepare('SELECT player_id, combined FROM elo_current').all() as any[]) {
+        this.currentElo.set(e.player_id, e.combined);
+      }
+      for (const g of db
+        .prepare(
+          `SELECT pm.player_id pid, c.year year, COUNT(*) n
+           FROM played_matches pm
+           JOIN matches m ON m.id = pm.match_id
+           JOIN competitions c ON c.id = m.competition_id
+           GROUP BY pm.player_id, c.year`
+        )
+        .all() as any[]) {
+        let m = this.gamesPerYear.get(g.pid);
+        if (!m) this.gamesPerYear.set(g.pid, (m = new Map()));
+        m.set(g.year, g.n);
+      }
+
+      const needed = new Set<number>();
+      for (const y of wrappedYears) {
+        needed.add(y);
+        needed.add(y - TIME_MACHINE_YEARS);
+      }
+      const stmt = db.prepare(
+        `SELECT pm.id pmid, pm.player_id pid,
+                m.type mtype, m.score1, m.score2, m.p1, m.p2, m.p11, m.p22,
+                c.type ctype, c.name, c.id cid, c.year, c.month, c.day,
+                ec.rating, ec.change
+         FROM played_matches pm
+         JOIN matches m ON m.id = pm.match_id
+         JOIN competitions c ON c.id = m.competition_id
+         LEFT JOIN elo_combined ec ON ec.played_match_id = pm.id
+         WHERE c.year = ?
+         ORDER BY pm.id`
+      );
+      for (const y of needed) {
+        const byPlayer = new Map<number, Row[]>();
+        for (const r of stmt.all(y) as Row[]) {
+          let list = byPlayer.get(r.pid);
+          if (!list) byPlayer.set(r.pid, (list = []));
+          list.push(r);
+        }
+        this.years.set(y, byPlayer);
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  /** Player ids with at least one game in the year, sorted by id. */
+  activePlayers(year: number): number[] {
+    return [...(this.years.get(year)?.keys() ?? [])].sort((a, b) => a - b);
+  }
+
+  isActive(playerId: number, year: number): boolean {
+    return this.years.get(year)?.has(playerId) ?? false;
+  }
+
+  private name(id: number): string {
+    const n = this.names.get(id);
+    return n ? `${n.firstName} ${n.lastName}`.trim() : `#${id}`;
+  }
+
+  private ref(id: number): PersonRef {
+    return { id, name: this.name(id) };
+  }
+
+  private match(r: Row): WrappedMatch {
+    const team1 = r.p1 === r.pid || r.p11 === r.pid;
+    const own = team1 ? r.score1 : r.score2;
+    const opp = team1 ? r.score2 : r.score1;
+    const double = r.mtype !== 1;
+    let partner: number | null = null;
+    let opponents: number[];
+    if (!double) opponents = [team1 ? r.p2 : r.p1];
+    else if (team1) {
+      partner = r.p1 === r.pid ? r.p11 : r.p1;
+      opponents = [r.p2, r.p22];
+    } else {
+      partner = r.p2 === r.pid ? r.p22 : r.p2;
+      opponents = [r.p1, r.p11];
+    }
+    const tournament = r.ctype === TOURNAMENT;
+    return {
+      id: r.pmid,
+      date: iso(r.year, r.month, r.day),
+      competition: r.name ?? `Wettbewerb ${r.cid}`,
+      tournament,
+      double,
+      score: tournament ? null : [own, opp],
+      result: own > opp ? 'W' : own < opp ? 'L' : 'D',
+      partner: partner != null && partner > 0 ? this.ref(partner) : null,
+      opponents: opponents.filter((id) => id > 0).map((id) => this.ref(id)),
+    };
+  }
+
+  /** Combined ELO after the last game of the year for everyone active in it. */
+  private yearEndElo(year: number): Map<number, number> {
+    let result = this.yearEnd.get(year);
+    if (result) return result;
+    result = new Map();
+    for (const [pid, rows] of this.years.get(year) ?? []) {
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const r = rows[i];
+        if (r.rating != null) {
+          result.set(pid, Math.round(r.rating + (r.change ?? 0)));
+          break;
+        }
+      }
+    }
+    this.yearEnd.set(year, result);
+    return result;
+  }
+
+  /**
+   * The person with the highest `key` count. Ties: more games together
+   * (as opponents; for partners: as partners or opponents), then higher
+   * current ELO, then name.
+   */
+  private pickMost(counters: Map<number, Counter>, key: keyof Counter): CountedPerson | null {
+    const together = (c: Counter) => (key === 'partner' ? c.games + c.partner : c.games);
+    let best: { id: number; c: Counter } | null = null;
+    for (const [id, c] of counters) {
+      if (c[key] <= 0) continue;
+      if (!best) {
+        best = { id, c };
+        continue;
+      }
+      const diff =
+        c[key] - best.c[key] ||
+        together(c) - together(best.c) ||
+        (this.currentElo.get(id) ?? 0) - (this.currentElo.get(best.id) ?? 0) ||
+        this.name(best.id).localeCompare(this.name(id), 'de');
+      if (diff > 0) best = { id, c };
+    }
+    if (!best) return null;
+    return { ...this.ref(best.id), count: best.c[key], games: together(best.c) };
+  }
+
+  summary(playerId: number, year: number): YearSummary | null {
+    const cacheKey = `${playerId}:${year}`;
+    const cached = this.summaries.get(cacheKey);
+    if (cached !== undefined) return cached;
+    const rows = this.years.get(year)?.get(playerId);
+    if (!rows || rows.length === 0) return null;
+
+    let wins = 0, losses = 0, draws = 0, singles = 0, doubles = 0;
+    let firstWin: Row | null = null, firstLoss: Row | null = null;
+    const days = new Set<string>();
+    const competitions = new Set<number>();
+    const counters = new Map<number, Counter>();
+    const counter = (id: number) => {
+      let c = counters.get(id);
+      if (!c) counters.set(id, (c = { wins: 0, losses: 0, games: 0, partner: 0 }));
+      return c;
+    };
+
+    for (const r of rows) {
+      const m = this.match(r);
+      days.add(m.date);
+      competitions.add(r.cid);
+      if (m.double) doubles++;
+      else singles++;
+      if (m.result === 'W') {
+        wins++;
+        firstWin ??= r;
+      } else if (m.result === 'L') {
+        losses++;
+        firstLoss ??= r;
+      } else draws++;
+      for (const o of m.opponents) {
+        const c = counter(o.id);
+        c.games++;
+        if (m.result === 'W') c.wins++;
+        if (m.result === 'L') c.losses++;
+      }
+      if (m.partner) {
+        const c = counter(m.partner.id);
+        c.partner++;
+      }
+    }
+    const ends = this.yearEndElo(year);
+    const eloEnd = ends.get(playerId) ?? null;
+    const firstRated = rows.find((r) => r.rating != null);
+    const summary: YearSummary = {
+      year,
+      games: rows.length,
+      wins,
+      losses,
+      draws,
+      singles,
+      doubles,
+      days: days.size,
+      competitions: competitions.size,
+      first: {
+        game: this.match(rows[0]),
+        win: firstWin ? this.match(firstWin) : null,
+        loss: firstLoss ? this.match(firstLoss) : null,
+      },
+      most: {
+        winsAgainst: this.pickMost(counters, 'wins'),
+        lossesAgainst: this.pickMost(counters, 'losses'),
+        partner: this.pickMost(counters, 'partner'),
+        opponent: this.pickMost(counters, 'games'),
+      },
+      eloEnd,
+      eloStart: firstRated?.rating != null ? Math.round(firstRated.rating) : null,
+      rank: eloEnd != null ? rankOf(eloEnd, [...ends.values()]) : null,
+      activePlayers: ends.size,
+    };
+    this.summaries.set(cacheKey, summary);
+    return summary;
+  }
+
+  private careerGames(playerId: number, upToYear: number): number {
+    let n = 0;
+    for (const [y, g] of this.gamesPerYear.get(playerId) ?? []) if (y <= upToYear) n += g;
+    return n;
+  }
+
+  private topValues = new Map<number, { career: number[]; games: number[]; wins: number[] }>();
+
+  private yearValues(year: number) {
+    let v = this.topValues.get(year);
+    if (v) return v;
+    v = { career: [], games: [], wins: [] };
+    for (const pid of this.activePlayers(year)) {
+      const s = this.summary(pid, year)!;
+      v.career.push(this.careerGames(pid, year));
+      v.games.push(s.games);
+      v.wins.push(s.wins);
+    }
+    this.topValues.set(year, v);
+    return v;
+  }
+
+  build(playerId: number, year: number): Wrapped | null {
+    const summary = this.summary(playerId, year);
+    const n = this.names.get(playerId);
+    if (!summary || !n) return null;
+    const v = this.yearValues(year);
+    return {
+      player: { id: playerId, firstName: n.firstName, lastName: n.lastName },
+      year,
+      summary,
+      top: {
+        careerGames: topStat(this.careerGames(playerId, year), v.career),
+        games: topStat(summary.games, v.games),
+        wins: topStat(summary.wins, v.wins),
+      },
+      timeMachine: this.summary(playerId, year - TIME_MACHINE_YEARS),
+    };
+  }
+}
+
+const cache = new Map<string, WrappedData>();
+
+/** One shared instance per database file and build. */
+export function wrappedData(dbPath = './db-tfvb.sqlite'): WrappedData {
+  let d = cache.get(dbPath);
+  if (!d) cache.set(dbPath, (d = new WrappedData(dbPath)));
+  return d;
+}

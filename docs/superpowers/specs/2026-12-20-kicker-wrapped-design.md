@@ -1,6 +1,6 @@
 # Kicker Wrapped – Design
 
-Stand: 20.12.2026 · Status: Entwurf zur Freigabe (Reviewer-Check erledigt)
+Stand: 20.12.2026 · Status: freigegeben und umgesetzt
 
 ## Warum
 
@@ -37,7 +37,8 @@ Jahre = `WRAPPED_YEARS` (Liste, jetzt `[2026]`), das aktuelle Jahr = das letzte 
    - Erstes Spiel des Jahres
    - Erster Sieg des Jahres
    - Erste Niederlage des Jahres
-   Je: Datum (Wochentag + Datum), Wettbewerb, Partner (bei Doppel), Gegner, Ergebnis. "Erstes" = frühestes Wettbewerbsdatum, bei gleichem Tag die Reihenfolge der ELO-Berechnung (Wettbewerbs-id, dann Spielposition). Fehlt z. B. ein Sieg, entfällt die Karte.
+   Ist ein Spiel zugleich erstes Spiel und erster Sieg (oder erste Niederlage), wird es nur einmal gezeigt. Liegen alle am selben Tag, steht das Datum einmal in der Überschrift.
+   Je: Datum (Wochentag + Datum), Wettbewerb, Partner (bei Doppel), Gegner, Ergebnis. Bei Turnieren nur Sieg/Niederlage ohne Spielstand (gespeichert ist dort nur 1:0). "Erstes" = frühestes Wettbewerbsdatum, bei gleichem Tag die Reihenfolge der ELO-Berechnung (Wettbewerbs-id, dann Spielposition). Fehlt z. B. ein Sieg, entfällt die Karte.
 3. **Meiste …** (2026):
    - Meiste Siege gegen (Person)
    - Meiste Niederlagen gegen (Person)
@@ -50,7 +51,8 @@ Jahre = `WRAPPED_YEARS` (Liste, jetzt `[2026]`), das aktuelle Jahr = das letzte 
    - Gewonnene Spiele im Jahr
    Top X % = Rang / Anzahl aktiver Personen, wobei Rang = 1 + Anzahl Personen mit **strikt mehr** (bei Gleichstand bekommen alle den besten gemeinsamen Rang), auf ganze Prozent aufgerundet, mindestens 1 %. Ab schlechter als 50 % wird statt "Top X %" nur die Zahl mit einem freundlichen Satz gezeigt.
 5. **Zeitmaschine** – ein Blick auf das Jahr **genau 10 Jahre vorher** (für 2026: das Jahr 2016), nicht auf die ganze Karriere (entschieden). Wird nur gezeigt, wenn die Person in diesem Jahr mindestens ein Spiel hatte (für 2026: 232 der 586). Inhalt: Anzahl Spiele und Bilanz im damaligen Jahr, das erste Spiel damals, und dieselben vier Werte wie bei "Meiste …", berechnet nur über das damalige Jahr.
-6. **Abschluss** – Zusammenfassung der wichtigsten Werte auf einer Karte, Teilen-Knopf (`navigator.share`, sonst Link kopieren), Link zur Spielerseite und zur Rangliste.
+6. **2016 vs. 2026** (entschieden, nur wenn es die Zeitmaschine gibt) – Rang nach ELO am Jahresende unter allen in dem Jahr Aktiven, damals und heute (z. B. "Platz 210 von 644 → Platz 15 von 586"), Plätze gewonnen/verloren, ELO-Sprung (z. B. "+421"), Spiele im Jahr und Siegquote im Vergleich. Für das laufende Jahr gilt "Stand heute".
+7. **Abschluss** – Zusammenfassung der wichtigsten Werte auf einer Karte, Teilen-Knopf (`navigator.share`, sonst Link kopieren), Link zur Spielerseite und zur Rangliste.
 
 ## Verhalten der Story
 

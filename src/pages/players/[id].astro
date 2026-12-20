@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { KickerEloDatabase } from '../../database/sqlite';
+import { CURRENT_WRAPPED_YEAR, wrappedData } from '../../database/wrapped';
 
 /** One chart point per day: [isoDate, combined rating after the day's last match]. */
 function compactProgression(rows: any[]): [string, number][] {
@@ -114,6 +115,8 @@ const losses = allMatches.filter(m => {
 const draws = totalMatches - wins - losses;
 const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
 
+const hasWrapped = wrappedData('./db-tfvb.sqlite').isActive(player.id, CURRENT_WRAPPED_YEAR);
+
 // Ältere Turniere lädt die Seite bei Bedarf aus /players/<id>/history.json
 const totalTournaments = db2Count;
 ---
@@ -128,6 +131,17 @@ const totalTournaments = db2Count;
         Detaillierte Statistiken und Match-Historie
       </p>
     </div>
+
+    {hasWrapped && (
+      <a
+        href={`/players/${player.id}/wrapped/${CURRENT_WRAPPED_YEAR}/`}
+        class="block rounded-lg p-4 sm:p-5 text-white shadow no-underline bg-gradient-to-r from-pink-500 via-purple-600 to-indigo-600 hover:opacity-95"
+      >
+        <span class="block text-xs font-bold uppercase tracking-widest opacity-80">Neu</span>
+        <span class="block text-xl sm:text-2xl font-extrabold">🎉 Kicker Wrapped {CURRENT_WRAPPED_YEAR} →</span>
+        <span class="block text-sm opacity-90">Das Kicker-Jahr als Story zum Durchtippen</span>
+      </a>
+    )}
 
     <!-- ELO Ratings -->
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
