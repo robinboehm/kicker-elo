@@ -1,71 +1,49 @@
-import fetch from 'node-fetch';
-import * as cheerio from 'cheerio';
+import type { CheerioAPI } from 'cheerio';
+import { load } from './html.js';
 
 export interface DownloadOptions {
-  timeout?: number;
-  userAgent?: string;
   cookies?: Record<string, string>;
 }
 
+const USER_AGENT = 'kicker-elo-scraper (+https://github.com/robinboehm/kicker-elo)';
+
+/** Sequential, polite HTTP downloader with retries. */
 export class Downloader {
-  private pendingRequests = 0;
-  private completedCallbacks: (() => void)[] = [];
+  constructor(
+    private readonly delayMs = 500,
+    private readonly retries = 3,
+    private readonly timeoutMs = 30000
+  ) {}
 
-  async download(url: string, options: DownloadOptions = {}): Promise<cheerio.CheerioAPI> {
-    this.pendingRequests++;
+  private lastRequest = 0;
+  requestCount = 0;
 
-    try {
-      const headers: Record<string, string> = {
-        'User-Agent': options.userAgent || 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-      };
-
-      if (options.cookies) {
-        const cookieString = Object.entries(options.cookies)
-          .map(([key, value]) => `${key}=${value}`)
-          .join('; ');
-        headers['Cookie'] = cookieString;
-      }
-
-      // Create AbortController for timeout
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), options.timeout || 30000);
-
-      const response = await fetch(url, {
-        headers,
-        signal: controller.signal
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      const html = await response.text();
-      const $ = cheerio.load(html);
-
-      return $;
-    } catch (error) {
-      console.error(`Failed to download ${url}:`, error);
-      throw error;
-    } finally {
-      this.pendingRequests--;
-      if (this.pendingRequests === 0) {
-        this.completedCallbacks.forEach(callback => callback());
-        this.completedCallbacks = [];
-      }
-    }
+  async download(url: string, options: DownloadOptions = {}): Promise<CheerioAPI> {
+    return load(await this.fetchText(url, options));
   }
 
-  onCompleted(callback: () => void) {
-    if (this.pendingRequests === 0) {
-      callback();
-    } else {
-      this.completedCallbacks.push(callback);
+  async fetchText(url: string, options: DownloadOptions = {}): Promise<string> {
+    const headers: Record<string, string> = { 'User-Agent': USER_AGENT };
+    if (options.cookies) {
+      headers.Cookie = Object.entries(options.cookies).map(([k, v]) => `${k}=${v}`).join('; ');
     }
-  }
 
-  get isActive(): boolean {
-    return this.pendingRequests > 0;
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= this.retries; attempt++) {
+      const wait = this.lastRequest + this.delayMs - Date.now();
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      this.lastRequest = Date.now();
+      this.requestCount++;
+      try {
+        const response = await fetch(url, { headers, signal: AbortSignal.timeout(this.timeoutMs) });
+        if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`);
+        return await response.text();
+      } catch (error) {
+        lastError = error;
+        console.warn(`Download failed (attempt ${attempt}/${this.retries}) ${url}: ${error}`);
+        await new Promise(r => setTimeout(r, 1000 * attempt));
+      }
+    }
+    throw lastError;
   }
 }

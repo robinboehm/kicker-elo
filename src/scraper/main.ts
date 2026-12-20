@@ -1,329 +1,202 @@
 #!/usr/bin/env node
+/**
+ * Scrapes league games and tournaments from tfvb.de (or dtfb.de) into the
+ * SQLite database and recomputes ELO. Port of legacy/scraper/main.cpp.
+ *
+ *   npm run scrape -- ./db-tfvb.sqlite -l sources/tfvb-league.sources -t 23 24
+ */
+// tfvb.de prints Berlin wall-clock times; the original server ran in that zone.
+process.env.TZ = 'Europe/Berlin';
 
-import { readFileSync } from 'fs';
+import { readFileSync } from 'node:fs';
 import { program } from 'commander';
+import { CompetitionType } from '../types/database.js';
 import { ScraperDatabase } from './database.js';
 import { Downloader } from './downloader.js';
-import { 
-  scrapeLeagueSeason, 
-  scrapeLeagueGame, 
-  scrapeTournamentOverview, 
-  scrapeTournamentPage,
+import {
+  scrapeLeagueGame,
+  scrapeLeagueSeason,
   scrapeTournament,
-  TournamentSource
+  scrapeTournamentOverview,
+  scrapeTournamentPage,
+  TournamentSource,
+  type ScrapedCompetition
 } from './scrape-utils.js';
-import { CompetitionType } from '../types/database.js';
 
+const TOURNAMENT_OVERVIEW: Record<TournamentSource, string> = {
+  [TournamentSource.TFVB]: 'https://tfvb.de/index.php/turniere',
+  [TournamentSource.DTFB]: 'https://dtfb.de/wettbewerbe/turnierserie/turnierergebnisse'
+};
 
-function readSourceFiles(paths: string[]): string[] {
+export function readSourceFiles(paths: string[]): string[] {
   const urls: string[] = [];
-  
   for (const path of paths) {
-    try {
-      const content = readFileSync(path, 'utf-8');
-      const lines = content.split('\n')
-        .map(line => line.trim())
-        .filter(line => line && !line.startsWith('#'));
-      
-      urls.push(...lines);
-    } catch (error) {
-      console.error(`Failed to read source file ${path}:`, error);
+    for (const raw of readFileSync(path, 'utf-8').split('\n')) {
+      const line = raw.trim();
+      if (line && !line.startsWith('#')) urls.push(line);
     }
   }
-  
-  return urls;
+  return [...new Set(urls)];
 }
 
-function prepend(str: string, prefix: string): string {
-  return str.startsWith(prefix) ? str : prefix + str;
+function absolute(href: string, base: string): string {
+  return new URL(href, base).toString();
+}
+
+
+
+function sameMatches(a: ScrapedCompetition['matches'], b: ScrapedCompetition['matches']): boolean {
+  const key = (m: ScrapedCompetition['matches'][number]) => `${m.position}|${m.score1}|${m.score2}|${m.playerIds.join(',')}`;
+  return a.length === b.length && a.every((m, i) => key(m) === key(b[i]));
+}
+
+/**
+ * Stores a scraped competition. New competitions are added like the C++
+ * scraper did. With `replace`, the matches of an existing competition are
+ * replaced if the page now shows something different (results entered
+ * later, corrected line-ups, merged player accounts).
+ * Returns the number of matches written (0 = nothing changed).
+ */
+function store(db: ScraperDatabase, tfvbId: number, type: CompetitionType, c: ScrapedCompetition, replace = false): number {
+  return db.transaction(() => {
+    for (const p of c.players) db.addPlayer(p.id, p.firstName, p.lastName);
+    const existing = db.getCompetition(tfvbId, type);
+    if (existing && existing.matches.length > 0) {
+      if (!replace || c.matches.length === 0 || sameMatches(existing.matches, c.matches)) return 0;
+      console.log(`  ${tfvbId}: matches changed online (${existing.matches.length} -> ${c.matches.length}), replacing`);
+      db.deleteMatches(existing.id);
+    }
+    const competitionId = existing?.id ?? db.addCompetition(tfvbId, type, c.name, c.dateTime);
+    for (const m of c.matches) {
+      const [a, b, x, y] = m.playerIds;
+      if (m.playerIds.length === 2) db.addSingleMatch(competitionId, m.position, m.score1, m.score2, a, b);
+      else db.addDoubleMatch(competitionId, m.position, m.score1, m.score2, a, b, x, y);
+    }
+    return c.matches.length;
+  });
 }
 
 async function main() {
   program
-    .name('tfvb-scraper')
-    .version('2.0.0')
-    .description('Scrapes foosball data from TFVB/DTFB websites')
-    .argument('<sqlite>', 'Path to SQLite database')
-    .option('-l, --league-sources <paths...>', 'Sources for league games')
-    .option('-t, --tournament-season <season>', 'Season to query for tournaments (1-15)', '21')
-    .option('-s, --tournament-source <source>', 'Tournament source (dtfb, tfvb)', 'tfvb')
-    .option('--kleague <k>', 'k-factor for league games', '18')
-    .option('--ktournament <k>', 'k-factor for tournament games', '24')
-    .option('-r, --recompute', 'Force recomputation of ELO')
+    .name('kicker-elo-scraper')
+    .description('Scrapes foosball league games and tournaments from TFVB/DTFB and computes ELO')
+    .argument('<sqlite>', 'path to SQLite database')
+    .option('-l, --league-sources <paths...>', 'files with league overview URLs, one per line')
+    .option('-t, --tournament-seasons <ids...>', 'tournament season ids (sportsmanager_filter_saison_id) to scrape')
+    .option('-s, --tournament-source <source>', 'tfvb or dtfb', 'tfvb')
+    .option('--kleague <k>', 'k-factor for 2-set league games (1-set games count half)', '18')
+    .option('--ktournament <k>', 'k-factor for tournament games (mini-challengers count half)', '24')
+    .option('--delay <ms>', 'pause between HTTP requests', '500')
+    .option('--refresh-days <days>', 're-scrape stored competitions of the last N days and replace changed matches', '0')
+    .option('-r, --recompute', 'force recomputation of ELO')
     .parse();
 
-  const options = program.opts();
+  const opts = program.opts();
   const sqlitePath = program.args[0];
+  const kLeague = parseFloat(opts.kleague);
+  const kTournament = parseFloat(opts.ktournament);
+  if (Number.isNaN(kLeague) || Number.isNaN(kTournament)) throw new Error('invalid k-factor');
+  const source = String(opts.tournamentSource).toLowerCase() as TournamentSource;
+  if (!Object.values(TournamentSource).includes(source)) throw new Error('tournament source must be tfvb or dtfb');
 
-  if (!sqlitePath) {
-    console.error('SQLite database path is required');
-    process.exit(1);
-  }
-
-  const kLeague = parseFloat(options.kleague);
-  const kTournament = parseFloat(options.ktournament);
-  
-  if (isNaN(kLeague) || isNaN(kTournament)) {
-    console.error('Invalid k-factors');
-    process.exit(1);
-  }
-
-  console.log(`kLeague = ${kLeague}`);
-  console.log(`kTournament = ${kTournament}`);
-
-  const database = new ScraperDatabase(sqlitePath, kLeague, kTournament);
-  const downloader = new Downloader();
-  let recomputeElo = options.recompute || false;
+  console.log(`kLeague = ${kLeague}, kTournament = ${kTournament}`);
+  const db = new ScraperDatabase(sqlitePath, kLeague, kTournament);
+  const downloader = new Downloader(parseInt(opts.delay, 10));
+  let changed = false;
+  let failures = 0;
+  const refreshDays = parseInt(opts.refreshDays, 10) || 0;
+  const cutoff = new Date(Date.now() - refreshDays * 86400_000);
+  const refreshFrom = refreshDays > 0 ? cutoff.getFullYear() * 10000 + (cutoff.getMonth() + 1) * 100 + cutoff.getDate() : Infinity;
+  /** true if a stored competition should be scraped (again) */
+  const wanted = (tfvbId: number, type: CompetitionType) => {
+    const c = db.getCompetition(tfvbId, type);
+    return !c || c.matches.length === 0 || c.dateKey >= refreshFrom;
+  };
 
   try {
-    // Process league sources
-    if (options.leagueSources && options.leagueSources.length > 0) {
-      const leagueUrls = readSourceFiles(options.leagueSources);
-      console.log(`Scraping ${leagueUrls.length} League URLs`);
+    // ---- league games
+    const leagueSources = readSourceFiles(opts.leagueSources ?? []);
+    console.log(`Scraping ${leagueSources.length} league URLs`);
+    const seenGames = new Set<number>();
+    for (const sourceUrl of leagueSources) {
+      let games;
+      try {
+        games = scrapeLeagueSeason(await downloader.download(sourceUrl));
+      } catch (e) {
+        failures++;
+        console.error(`League overview failed ${sourceUrl}: ${e}`);
+        continue;
+      }
+      const todo = games.filter(g => !seenGames.has(g.tfvbId) && wanted(g.tfvbId, CompetitionType.League));
+      games.forEach(g => seenGames.add(g.tfvbId));
+      console.log(`${sourceUrl}: ${games.length} games, ${todo.length} new`);
 
-      for (const sourceUrl of leagueUrls) {
+      for (const game of todo) {
         try {
-          const url = new URL(sourceUrl);
-          const prefix = `${url.protocol}//${url.host}`;
+          const scraped = scrapeLeagueGame(await downloader.download(absolute(game.url, sourceUrl)));
+          if (!scraped) {
+            console.warn(`League game ${game.tfvbId}: invalid match date, skipped`);
+            continue;
+          }
+          scraped.warnings.forEach(w => console.warn(`League game ${game.tfvbId}: ${w}`));
+          const n = store(db, game.tfvbId, CompetitionType.League, scraped, true);
+          if (n > 0) console.log(`League game ${game.tfvbId} ${scraped.name}: ${n} matches`);
+          if (n > 0) changed = true;
+        } catch (e) {
+          failures++;
+          console.error(`League game ${game.tfvbId} failed: ${e}`);
+        }
+      }
+    }
 
-          console.log(`Fetching league overview: ${sourceUrl}`);
-          const $ = await downloader.download(sourceUrl);
-          const games = scrapeLeagueSeason($);
-          
-          console.log(`Found ${games.length} games from ${sourceUrl}`);
+    // ---- tournaments (only when seasons are given, like the C++ version)
+    for (const season of opts.tournamentSeasons ?? []) {
+      const overviewUrl = TOURNAMENT_OVERVIEW[source];
+      let pages: string[];
+      try {
+        pages = scrapeTournamentOverview(
+          await downloader.download(overviewUrl, { cookies: { sportsmanager_filter_saison_id: String(season) } })
+        );
+      } catch (e) {
+        failures++;
+        console.error(`Tournament overview (season ${season}) failed: ${e}`);
+        continue;
+      }
+      console.log(`Season ${season}: ${pages.length} tournaments`);
 
-          for (const game of games) {
-            const existingCount = database.competitionGameCount(game.tfvbId, CompetitionType.League);
-            
-            if (existingCount > 0) {
-              console.log(`Skipping ${game.tfvbId} (from ${sourceUrl}): has ${existingCount} matches already`);
+      for (const page of pages) {
+        try {
+          const disciplines = scrapeTournamentPage(await downloader.download(absolute(page, overviewUrl)));
+          for (const t of disciplines) {
+            if (!wanted(t.tfvbId, CompetitionType.Tournament)) continue;
+            const scraped = scrapeTournament(await downloader.download(absolute(t.url, overviewUrl)), source);
+            if (typeof scraped === 'string') {
+              console.warn(`Tournament ${t.tfvbId}: ${scraped}`);
               continue;
             }
-
-            const fullUrl = prepend(game.url, prefix);
-            console.log(`Scraping league game: ${game.tfvbId} from ${fullUrl}`);
-
-            try {
-              const gameHtml = await downloader.download(fullUrl);
-              const { matches, players, competitionName, competitionDate } = scrapeLeagueGame(gameHtml);
-
-              if (matches.length === 0) {
-                console.log(`No matches found for ${game.tfvbId}`);
-                continue;
-              }
-
-              if (!competitionDate) {
-                console.warn(`Invalid match date for ${game.tfvbId}, skipping`);
-                continue;
-              }
-
-              // Add competition with extracted name and date
-              const competitionId = database.addCompetition(
-                game.tfvbId,
-                CompetitionType.League,
-                competitionName || `League Game ${game.tfvbId}`,
-                competitionDate
-              );
-
-              // Add players
-              for (const player of players) {
-                database.addPlayer(player.id, player.firstName, player.lastName);
-              }
-
-              // Add matches
-              for (const match of matches) {
-                if (match.isDouble && match.players.team1.length === 2 && match.players.team2.length === 2) {
-                  database.addDoubleMatch(
-                    competitionId,
-                    match.position,
-                    match.score1,
-                    match.score2,
-                    match.players.team1[0].id,
-                    match.players.team1[1].id,
-                    match.players.team2[0].id,
-                    match.players.team2[1].id
-                  );
-                } else if (!match.isDouble && match.players.team1.length === 1 && match.players.team2.length === 1) {
-                  database.addSingleMatch(
-                    competitionId,
-                    match.position,
-                    match.score1,
-                    match.score2,
-                    match.players.team1[0].id,
-                    match.players.team2[0].id
-                  );
-                }
-              }
-
-              console.log(`Added ${matches.length} matches for ${game.tfvbId}`);
-              recomputeElo = true;
-
-            } catch (error) {
-              console.error(`Failed to scrape game ${game.tfvbId}:`, error);
-            }
-
-            // Add delay to be nice to the server
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            scraped.warnings.forEach(w => console.warn(`Tournament ${t.tfvbId}: ${w}`));
+            const n = store(db, t.tfvbId, CompetitionType.Tournament, scraped, true);
+            if (n > 0) console.log(`Tournament ${t.tfvbId} ${scraped.name}: ${n} matches`);
+            if (n > 0) changed = true;
           }
-
-        } catch (error) {
-          console.error(`Failed to process league source ${sourceUrl}:`, error);
+        } catch (e) {
+          failures++;
+          console.error(`Tournament page ${page} failed: ${e}`);
         }
       }
     }
 
-    // Process tournaments
-    if (options.tournamentSeason) {
-      const season = parseInt(options.tournamentSeason, 10);
-      if (isNaN(season)) {
-        console.error('Invalid tournament season');
-        process.exit(1);
-      }
-
-      const tournamentSource = options.tournamentSource.toLowerCase();
-      let baseUrl: string;
-
-      if (tournamentSource === 'dtfb') {
-        baseUrl = 'https://dtfb.de/wettbewerbe/turnierserie/turnierergebnisse';
-      } else if (tournamentSource === 'tfvb') {
-        baseUrl = 'https://tfvb.de/index.php/turniere';
-      } else {
-        console.error('Tournament source must be "dtfb" or "tfvb"');
-        process.exit(1);
-      }
-
-      console.log(`Scraping tournaments from ${tournamentSource} for season ${season}`);
-
-      try {
-        const cookies = {
-          'sportsmanager_filter_saison_id': season.toString()
-        };
-
-        const $ = await downloader.download(baseUrl, { cookies });
-        const tournamentPages = scrapeTournamentOverview($);
-        
-        console.log(`Found ${tournamentPages.length} tournament pages for season ${season}`);
-
-        const url = new URL(baseUrl);
-        const prefix = `${url.protocol}//${url.host}`;
-
-        for (const tournamentPageUrl of tournamentPages) {
-          const fullTournamentPageUrl = prepend(tournamentPageUrl, prefix);
-          
-          try {
-            const tournamentPageHtml = await downloader.download(fullTournamentPageUrl);
-            const tournaments = scrapeTournamentPage(tournamentPageHtml);
-
-            for (const tournament of tournaments) {
-              const existingCount = database.competitionGameCount(tournament.tfvbId, CompetitionType.Tournament);
-              
-              if (existingCount > 0) {
-                console.log(`Skipping tournament ${tournament.tfvbId}: has ${existingCount} matches already`);
-                continue;
-              }
-
-              const fullTournamentUrl = prepend(tournament.url, prefix);
-              console.log(`Scraping tournament: ${tournament.tfvbId} from ${fullTournamentUrl}`);
-
-              try {
-                const tournamentHtml = await downloader.download(fullTournamentUrl);
-                const tournamentSourceEnum = tournamentSource === 'dtfb' ? TournamentSource.DTFB : TournamentSource.TFVB;
-                const { matches, players, competitionName, competitionDate } = scrapeTournament(tournamentHtml, tournament.tfvbId, tournamentSourceEnum);
-
-                if (matches.length === 0) {
-                  console.log(`No matches found for tournament ${tournament.tfvbId}`);
-                  continue;
-                }
-
-                // Add competition with extracted name and date
-                const competitionId = database.addCompetition(
-                  tournament.tfvbId,
-                  CompetitionType.Tournament,
-                  competitionName || tournament.name,
-                  competitionDate
-                );
-
-                // Add players and matches (similar to league processing)
-                for (const player of players) {
-                  database.addPlayer(player.id, player.firstName, player.lastName);
-                }
-
-                for (const match of matches) {
-                  if (match.isDouble && match.players.team1.length === 2 && match.players.team2.length === 2) {
-                    database.addDoubleMatch(
-                      competitionId,
-                      match.position,
-                      match.score1,
-                      match.score2,
-                      match.players.team1[0].id,
-                      match.players.team1[1].id,
-                      match.players.team2[0].id,
-                      match.players.team2[1].id
-                    );
-                  } else if (!match.isDouble && match.players.team1.length === 1 && match.players.team2.length === 1) {
-                    database.addSingleMatch(
-                      competitionId,
-                      match.position,
-                      match.score1,
-                      match.score2,
-                      match.players.team1[0].id,
-                      match.players.team2[0].id
-                    );
-                  }
-                }
-
-                console.log(`Added ${matches.length} matches for tournament ${tournament.tfvbId}`);
-                recomputeElo = true;
-
-              } catch (error) {
-                console.error(`Failed to scrape tournament ${tournament.tfvbId}:`, error);
-              }
-
-              // Add delay
-              await new Promise(resolve => setTimeout(resolve, 1000));
-            }
-
-          } catch (error) {
-            console.error(`Failed to process tournament page ${tournamentPageUrl}:`, error);
-          }
-        }
-
-      } catch (error) {
-        console.error(`Failed to scrape tournaments from ${baseUrl}:`, error);
-      }
-    }
-
-    // Wait for all downloads to complete
-    await new Promise<void>(resolve => {
-      if (!downloader.isActive) {
-        resolve();
-      } else {
-        downloader.onCompleted(() => resolve());
-      }
-    });
-
-    // Recompute ELO if needed
-    if (recomputeElo || options.recompute) {
-      console.log('Recomputing ELO ratings...');
-      database.recompute();
-    } else {
-      console.log('Not recomputing, since nothing changed');
-    }
-
-  } catch (error) {
-    console.error('Scraper failed:', error);
-    process.exit(1);
+    if (changed || opts.recompute) db.recompute();
+    else console.log('Not recomputing, since nothing changed');
   } finally {
-    database.close();
+    db.close();
   }
 
-  console.log('Scraping completed successfully');
+  console.log(`Done: ${downloader.requestCount} requests, ${failures} failures`);
+  if (failures > 0) process.exitCode = 2;
 }
 
-// Add commander package to dependencies
-if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch(error => {
-    console.error('Unhandled error:', error);
-    process.exit(1);
-  });
-}
+main().catch(error => {
+  console.error(error);
+  process.exit(1);
+});

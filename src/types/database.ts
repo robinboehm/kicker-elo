@@ -100,6 +100,9 @@ export interface MatchWithPlayers extends Match {
 export interface RankingEntry {
   player: Player;
   rating: number;
+  single: number;
+  double: number;
+  combined: number;
   rank: number;
   matchCount: number;
   winCount: number;
