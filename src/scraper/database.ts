@@ -138,6 +138,10 @@ export class ScraperDatabase {
 
   /** Removes all matches of a competition (they are re-added from a fresh scrape). */
   deleteMatches(competitionId: number) {
+    // played_matches references matches; it is rebuilt by recompute() anyway
+    this.db
+      .prepare('DELETE FROM played_matches WHERE match_id IN (SELECT id FROM matches WHERE competition_id = ?)')
+      .run(competitionId);
     this.db.prepare('DELETE FROM matches WHERE competition_id = ?').run(competitionId);
   }
 
