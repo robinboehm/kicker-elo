@@ -18,10 +18,10 @@ db.close();
 ---
 
 <Layout title="Kicker ELO Rankings">
-  <div class="space-y-6">
+  <div class="space-y-4 sm:space-y-6">
     <!-- Header -->
-    <div class="bg-white shadow rounded-lg p-6">
-      <h1 class="text-3xl font-bold text-gray-900 mb-2">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+      <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
         🏓 Kicker ELO Rankings
       </h1>
       <p class="text-gray-600">
@@ -30,50 +30,50 @@ db.close();
     </div>
 
     <!-- Stats Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-      <div class="bg-white shadow rounded-lg p-6">
+    <div class="grid grid-cols-3 gap-2 sm:gap-6">
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
         <div class="flex items-center">
-          <div class="flex-shrink-0">
+          <div class="flex-shrink-0 hidden sm:block">
             <div class="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center">
               <span class="text-white font-semibold">👥</span>
             </div>
           </div>
-          <div class="ml-5 w-0 flex-1">
+          <div class="sm:ml-5 w-0 flex-1">
             <dl>
-              <dt class="text-sm font-medium text-gray-500 truncate">Spieler</dt>
-              <dd class="text-lg font-medium text-gray-900">{stats.players.toLocaleString('de')}</dd>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Spieler</dt>
+              <dd class="text-base sm:text-lg font-medium text-gray-900">{stats.players.toLocaleString('de')}</dd>
             </dl>
           </div>
         </div>
       </div>
 
-      <div class="bg-white shadow rounded-lg p-6">
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
         <div class="flex items-center">
-          <div class="flex-shrink-0">
+          <div class="flex-shrink-0 hidden sm:block">
             <div class="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center">
               <span class="text-white font-semibold">🎯</span>
             </div>
           </div>
-          <div class="ml-5 w-0 flex-1">
+          <div class="sm:ml-5 w-0 flex-1">
             <dl>
-              <dt class="text-sm font-medium text-gray-500 truncate">Spiele</dt>
-              <dd class="text-lg font-medium text-gray-900">{stats.matches.toLocaleString('de')}</dd>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Spiele</dt>
+              <dd class="text-base sm:text-lg font-medium text-gray-900">{stats.matches.toLocaleString('de')}</dd>
             </dl>
           </div>
         </div>
       </div>
 
-      <div class="bg-white shadow rounded-lg p-6">
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
         <div class="flex items-center">
-          <div class="flex-shrink-0">
+          <div class="flex-shrink-0 hidden sm:block">
             <div class="w-8 h-8 bg-yellow-500 rounded-md flex items-center justify-center">
               <span class="text-white font-semibold">🏆</span>
             </div>
           </div>
-          <div class="ml-5 w-0 flex-1">
+          <div class="sm:ml-5 w-0 flex-1">
             <dl>
-              <dt class="text-sm font-medium text-gray-500 truncate">Spieltage &amp; Turniere</dt>
-              <dd class="text-lg font-medium text-gray-900">{stats.competitions.toLocaleString('de')}</dd>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate"><span class="sm:hidden">Spieltage</span><span class="hidden sm:inline">Spieltage &amp; Turniere</span></dt>
+              <dd class="text-base sm:text-lg font-medium text-gray-900">{stats.competitions.toLocaleString('de')}</dd>
             </dl>
           </div>
         </div>
@@ -82,18 +82,18 @@ db.close();
 
     <!-- Rankings Table -->
     <div class="bg-white shadow rounded-lg overflow-hidden">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <div class="flex justify-between items-center">
-          <h2 class="text-lg font-medium text-gray-900">Spieler Rankings</h2>
-          <div class="flex items-center space-x-4">
-            <input id="search" type="search" placeholder="Spieler suchen…" class="border border-gray-300 rounded-md px-3 py-1 text-sm" />
-            <label for="sortBy" class="text-sm font-medium text-gray-700">Sortieren nach:</label>
-            <select id="sortBy" class="border border-gray-300 rounded-md px-3 py-1 text-sm">
-              <option value="combined">Combined ELO</option>
-              <option value="single">Einzel ELO</option>
-              <option value="double">Doppel ELO</option>
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200">
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
+          <h2 class="text-lg font-medium text-gray-900">Rangliste</h2>
+          <div class="flex items-center gap-2 sm:gap-4">
+            <input id="search" type="search" placeholder="Spieler suchen…" class="flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 sm:py-1 text-base sm:text-sm" />
+            <label for="sortBy" class="hidden sm:inline text-sm font-medium text-gray-700">Sortieren nach:</label>
+            <select id="sortBy" aria-label="Sortieren nach" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
+              <option value="combined">Kombi-ELO</option>
+              <option value="single">Einzel-ELO</option>
+              <option value="double">Doppel-ELO</option>
               <option value="winRate">Siegrate</option>
-              <option value="matchesLast12Months">Spiele (12 Monate)</option>
+              <option value="matchesLast12Months">Spiele 12 Mon.</option>
             </select>
           </div>
         </div>
@@ -102,34 +102,34 @@ db.close();
         <table class="min-w-full divide-y divide-gray-200">
           <thead class="bg-gray-50">
             <tr>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="rank">
+              <th class="px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="rank">
                 Rang
                 <span class="ml-1 text-gray-400">↕</span>
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th class="px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Spieler
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="combined">
-                Combined ELO
+              <th class="px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="combined">
+                <span class="sm:hidden">Kombi</span><span class="hidden sm:inline">Kombi-ELO</span>
                 <span class="ml-1 text-gray-400">↕</span>
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="single">
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="single">
                 Einzel ELO
                 <span class="ml-1 text-gray-400">↕</span>
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="double">
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="double">
                 Doppel ELO
                 <span class="ml-1 text-gray-400">↕</span>
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="matchCount">
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="matchCount">
                 Spiele (Total)
                 <span class="ml-1 text-gray-400">↕</span>
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="matchesLast12Months">
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="matchesLast12Months">
                 Spiele (12M)
                 <span class="ml-1 text-gray-400">↕</span>
               </th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="winRate">
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="winRate">
                 Siegrate
                 <span class="ml-1 text-gray-400">↕</span>
               </th>
@@ -137,61 +137,30 @@ db.close();
           </thead>
           <tbody id="rankingTableBody" class="bg-white divide-y divide-gray-200">
             {extendedRanking.slice(0, 100).map((entry, index) => (
-              <tr class={index < 3 ? 'bg-yellow-50' : ''} data-player-id={entry.player.id}>
-                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                  <div class="flex items-center">
-                    <span class="rank-number">#{entry.rank}</span>
-                    {entry.rank <= 3 && (
-                      <span class="ml-2 text-lg">
-                        {entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap">
-                  <a href={`/players/${entry.player.id}`} class="text-sm font-medium text-blue-600 hover:text-blue-800">
-                    {entry.player.firstName} {entry.player.lastName}
-                  </a>
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap">
-                  <div class="text-sm font-semibold text-gray-900 combined-rating">
-                    {Math.round(entry.combinedRating)}
-                  </div>
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap">
-                  <div class="text-sm text-gray-900 single-rating">
-                    {Math.round(entry.singleRating)}
-                  </div>
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap">
-                  <div class="text-sm text-gray-900 double-rating">
-                    {Math.round(entry.doubleRating)}
-                  </div>
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 match-count">
-                  {entry.matchCount}
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 matches-12m">
-                  {entry.matchesLast12Months}
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  <div class="flex items-center win-rate-container">
-                    <div class="w-16 bg-gray-200 rounded-full h-2 mr-2">
-                      <div 
-                        class="bg-green-500 h-2 rounded-full" 
-                        style={`width: ${Math.min(100, entry.winRate)}%`}
-                      ></div>
-                    </div>
-                    <span class="win-rate">{entry.winRate.toFixed(1)}%</span>
-                  </div>
-                </td>
+              <tr class={index < 3 ? 'bg-yellow-50' : ''}>
+              <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-medium text-gray-900">#{entry.rank}{entry.rank <= 3 && <span class="ml-1 sm:ml-2">{entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}</span>}</td>
+              <td class="px-3 py-3 sm:px-6 sm:py-4">
+                <a href={`/players/${entry.player.id}/`} class="text-sm font-medium text-blue-600 hover:text-blue-800">{entry.player.firstName} {entry.player.lastName}</a>
+                <div class="md:hidden text-xs text-gray-500 mt-0.5">Einzel {Math.round(entry.singleRating)} · Doppel {Math.round(entry.doubleRating)} · {entry.matchCount} Spiele</div>
+              </td>
+              <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-semibold text-gray-900">{Math.round(entry.combinedRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-900">{Math.round(entry.singleRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-900">{Math.round(entry.doubleRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">{entry.matchCount}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">{entry.matchesLast12Months}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">
+                <div class="flex items-center">
+                  <div class="w-16 bg-gray-200 rounded-full h-2 mr-2"><div class="bg-green-500 h-2 rounded-full" style={`width: ${Math.min(100, entry.winRate)}%`}></div></div>
+                  <span>{entry.winRate.toFixed(1)}%</span>
+                </div>
+              </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div class="px-6 py-4 border-t border-gray-200 text-center">
-        <button id="showMore" type="button" class="text-sm font-medium text-blue-600 hover:text-blue-800">Weitere anzeigen</button>
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-t border-gray-200 text-center">
+        <button id="showMore" type="button" class="w-full sm:w-auto py-2 text-sm font-medium text-blue-600 hover:text-blue-800">Weitere anzeigen</button>
       </div>
     </div>
 
@@ -227,52 +196,21 @@ db.close();
           moreButton.hidden = !!query || visible.length >= data.length;
           
           tableBody.innerHTML = visible.map((entry, index) => `
-            <tr class="${index < 3 ? 'bg-yellow-50' : ''}" data-player-id="${entry.player.id}">
-              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+            <tr class="${index < 3 && !query ? 'bg-yellow-50' : ''}">
+              <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-medium text-gray-900">#${entry.rank}${entry.rank <= 3 ? `<span class="ml-1 sm:ml-2">${entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}</span>` : ''}</td>
+              <td class="px-3 py-3 sm:px-6 sm:py-4">
+                <a href="/players/${Number(entry.player.id)}/" class="text-sm font-medium text-blue-600 hover:text-blue-800">${esc(entry.player.firstName)} ${esc(entry.player.lastName)}</a>
+                <div class="md:hidden text-xs text-gray-500 mt-0.5">Einzel ${Math.round(entry.singleRating)} · Doppel ${Math.round(entry.doubleRating)} · ${entry.matchCount} Spiele</div>
+              </td>
+              <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-semibold text-gray-900">${Math.round(entry.combinedRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-900">${Math.round(entry.singleRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-900">${Math.round(entry.doubleRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">${entry.matchCount}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">${entry.matchesLast12Months}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">
                 <div class="flex items-center">
-                  <span class="rank-number">#${entry.rank}</span>
-                  ${entry.rank <= 3 ? `
-                    <span class="ml-2 text-lg">
-                      ${entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}
-                    </span>
-                  ` : ''}
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <a href="/players/${Number(entry.player.id)}" class="text-sm font-medium text-blue-600 hover:text-blue-800">
-                  ${esc(entry.player.firstName)} ${esc(entry.player.lastName)}
-                </a>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <div class="text-sm font-semibold text-gray-900 combined-rating">
-                  ${Math.round(entry.combinedRating)}
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <div class="text-sm text-gray-900 single-rating">
-                  ${Math.round(entry.singleRating)}
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap">
-                <div class="text-sm text-gray-900 double-rating">
-                  ${Math.round(entry.doubleRating)}
-                </div>
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 match-count">
-                ${entry.matchCount}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 matches-12m">
-                ${entry.matchesLast12Months}
-              </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                <div class="flex items-center win-rate-container">
-                  <div class="w-16 bg-gray-200 rounded-full h-2 mr-2">
-                    <div 
-                      class="bg-green-500 h-2 rounded-full" 
-                      style="width: ${Math.min(100, entry.winRate)}%"
-                    ></div>
-                  </div>
-                  <span class="win-rate">${entry.winRate.toFixed(1)}%</span>
+                  <div class="w-16 bg-gray-200 rounded-full h-2 mr-2"><div class="bg-green-500 h-2 rounded-full" style="width: ${Math.min(100, entry.winRate)}%"></div></div>
+                  <span>${entry.winRate.toFixed(1)}%</span>
                 </div>
               </td>
             </tr>

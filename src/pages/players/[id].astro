@@ -119,9 +119,9 @@ const totalTournaments = db2Count;
 ---
 
 <Layout title={`${player.firstName} ${player.lastName} - Kicker ELO`}>
-  <div class="space-y-6">
-    <div class="bg-white shadow rounded-lg p-6">
-      <h1 class="text-3xl font-bold text-gray-900 mb-2">
+  <div class="space-y-4 sm:space-y-6">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+      <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
         👤 {player.firstName} {player.lastName}
       </h1>
       <p class="text-gray-600">
@@ -130,24 +130,24 @@ const totalTournaments = db2Count;
     </div>
 
     <!-- ELO Ratings -->
-    <div class="bg-white shadow rounded-lg p-6">
-      <h2 class="text-lg font-medium text-gray-900 mb-4">ELO Ratings</h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+      <h2 class="text-lg font-medium text-gray-900 mb-3 sm:mb-4">ELO</h2>
+      <div class="grid grid-cols-3 gap-2 sm:gap-4 text-center">
         <div>
-          <div class="text-sm text-gray-500">Combined ELO</div>
-          <div class="text-3xl font-bold text-gray-900">
+          <div class="text-xs sm:text-sm text-gray-500">Kombi</div>
+          <div class="text-2xl sm:text-3xl font-bold text-gray-900">
             {Math.round(rating?.combined || 1500)}
           </div>
         </div>
         <div>
-          <div class="text-sm text-gray-500">Einzel ELO</div>
-          <div class="text-3xl font-bold text-gray-900">
+          <div class="text-xs sm:text-sm text-gray-500">Einzel</div>
+          <div class="text-2xl sm:text-3xl font-bold text-gray-900">
             {Math.round(rating?.single || 1500)}
           </div>
         </div>
         <div>
-          <div class="text-sm text-gray-500">Doppel ELO</div>
-          <div class="text-3xl font-bold text-gray-900">
+          <div class="text-xs sm:text-sm text-gray-500">Doppel</div>
+          <div class="text-2xl sm:text-3xl font-bold text-gray-900">
             {Math.round(rating?.double || 1500)}
           </div>
         </div>
@@ -155,42 +155,43 @@ const totalTournaments = db2Count;
     </div>
 
     <!-- Statistiken -->
-    <div class="bg-white shadow rounded-lg p-6">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <h2 class="text-lg font-medium text-gray-900 mb-4">Statistiken</h2>
-      <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div class="grid grid-cols-3 sm:grid-cols-5 gap-3 sm:gap-4">
         <div class="text-center">
-          <div class="text-2xl font-bold text-gray-900">{totalMatches}</div>
+          <div class="text-xl sm:text-2xl font-bold text-gray-900">{totalMatches}</div>
           <div class="text-sm text-gray-500">Spiele</div>
         </div>
         <div class="text-center">
-          <div class="text-2xl font-bold text-green-600">{wins}</div>
+          <div class="text-xl sm:text-2xl font-bold text-green-600">{wins}</div>
           <div class="text-sm text-gray-500">Siege</div>
         </div>
         <div class="text-center">
-          <div class="text-2xl font-bold text-red-600">{losses}</div>
+          <div class="text-xl sm:text-2xl font-bold text-red-600">{losses}</div>
           <div class="text-sm text-gray-500">Niederlagen</div>
         </div>
         <div class="text-center">
-          <div class="text-2xl font-bold text-blue-600">{winRate.toFixed(1)}%</div>
+          <div class="text-xl sm:text-2xl font-bold text-blue-600">{winRate.toFixed(1)}%</div>
           <div class="text-sm text-gray-500">Siegrate</div>
         </div>
         <div class="text-center">
-          <div class="text-2xl font-bold text-purple-600">{matchesLast12Months}</div>
+          <div class="text-xl sm:text-2xl font-bold text-purple-600">{matchesLast12Months}</div>
           <div class="text-sm text-gray-500">Spiele (12M)</div>
         </div>
       </div>
     </div>
 
     <!-- PvP Statistics -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
       <!-- Punktelieferanten -->
       {pointsGivers.length > 0 && (
-        <div class="bg-white shadow rounded-lg p-6">
-          <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+        <details open class="pvp-card group bg-white shadow rounded-lg p-4 sm:p-6">
+          <summary class="text-lg font-medium text-gray-900 flex items-center cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span class="mr-2">💰</span>
             Punktelieferanten
-          </h3>
-          <div class="space-y-2">
+            <span class="ml-auto text-gray-400 text-sm group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div class="space-y-2 mt-4">
             {pointsGivers.map((stat) => (
               <div class="flex justify-between items-center p-2 bg-green-50 rounded">
                 <a href={`/players/${stat.other_id}/`} class="font-medium text-gray-900 hover:text-blue-600">
@@ -203,17 +204,18 @@ const totalTournaments = db2Count;
               </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
 
       <!-- Angstgegner -->
       {nightmareOpponents.length > 0 && (
-        <div class="bg-white shadow rounded-lg p-6">
-          <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+        <details open class="pvp-card group bg-white shadow rounded-lg p-4 sm:p-6">
+          <summary class="text-lg font-medium text-gray-900 flex items-center cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span class="mr-2">😰</span>
             Angstgegner
-          </h3>
-          <div class="space-y-2">
+            <span class="ml-auto text-gray-400 text-sm group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div class="space-y-2 mt-4">
             {nightmareOpponents.map((stat) => (
               <div class="flex justify-between items-center p-2 bg-red-50 rounded">
                 <a href={`/players/${stat.other_id}/`} class="font-medium text-gray-900 hover:text-blue-600">
@@ -226,17 +228,18 @@ const totalTournaments = db2Count;
               </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
 
       <!-- Dream Team -->
       {dreamPartners.length > 0 && (
-        <div class="bg-white shadow rounded-lg p-6">
-          <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+        <details open class="pvp-card group bg-white shadow rounded-lg p-4 sm:p-6">
+          <summary class="text-lg font-medium text-gray-900 flex items-center cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span class="mr-2">🌟</span>
             Dream Team
-          </h3>
-          <div class="space-y-2">
+            <span class="ml-auto text-gray-400 text-sm group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div class="space-y-2 mt-4">
             {dreamPartners.map((stat) => (
               <div class="flex justify-between items-center p-2 bg-blue-50 rounded">
                 <a href={`/players/${stat.other_id}/`} class="font-medium text-gray-900 hover:text-blue-600">
@@ -249,17 +252,18 @@ const totalTournaments = db2Count;
               </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
 
       <!-- Angstpartner -->
       {nightmarePartners.length > 0 && (
-        <div class="bg-white shadow rounded-lg p-6">
-          <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
+        <details open class="pvp-card group bg-white shadow rounded-lg p-4 sm:p-6">
+          <summary class="text-lg font-medium text-gray-900 flex items-center cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span class="mr-2">😱</span>
             Angstpartner
-          </h3>
-          <div class="space-y-2">
+            <span class="ml-auto text-gray-400 text-sm group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div class="space-y-2 mt-4">
             {nightmarePartners.map((stat) => (
               <div class="flex justify-between items-center p-2 bg-orange-50 rounded">
                 <a href={`/players/${stat.other_id}/`} class="font-medium text-gray-900 hover:text-blue-600">
@@ -272,18 +276,18 @@ const totalTournaments = db2Count;
               </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
     </div>
 
     <!-- ELO Development Chart -->
-    <div class="bg-white shadow rounded-lg p-6">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <h3 class="text-lg font-medium text-gray-900 mb-4 flex items-center">
         <span class="mr-2">📈</span>
         ELO-Entwicklung
       </h3>
       {eloProgression.length > 0 ? (
-        <div class="h-96 w-full">
+        <div class="h-64 sm:h-96 w-full">
           <canvas id="eloChart" class="w-full h-full"></canvas>
         </div>
       ) : (
@@ -294,8 +298,8 @@ const totalTournaments = db2Count;
     </div>
 
     <!-- Turniere mit Load More -->
-    <div class="space-y-6">
-      <div class="bg-white shadow rounded-lg p-6">
+    <div class="space-y-4 sm:space-y-6">
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
         <div class="flex justify-between items-center">
           <h2 class="text-lg font-medium text-gray-900">Turniere ({totalMatches} Spiele)</h2>
           <div class="text-sm text-gray-500">
@@ -308,10 +312,10 @@ const totalTournaments = db2Count;
         {initialGroupedMatches.map((group: GroupedMatch) => (
           <div class="bg-white shadow rounded-lg overflow-hidden">
             <!-- Tournament Header -->
-            <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
+            <div class="px-3 py-3 sm:px-6 sm:py-4 bg-gray-50 border-b border-gray-200">
               <div class="flex justify-between items-center">
                 <div>
-                  <h3 class="text-md font-semibold text-gray-900">{group.competition}</h3>
+                  <h3 class="text-sm sm:text-base font-semibold text-gray-900">{group.competition}</h3>
                   <p class="text-sm text-gray-600">{group.date.toLocaleDateString('de-DE')}</p>
                 </div>
                 <div class="text-right">
@@ -331,16 +335,16 @@ const totalTournaments = db2Count;
               <table class="min-w-full divide-y divide-gray-200">
                 <thead class="bg-gray-50">
                   <tr>
-                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Gegner/Partner
+                    <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <span class="sm:hidden">Spiel</span><span class="hidden sm:inline">Gegner/Partner</span>
                     </th>
-                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Ergebnis
                     </th>
-                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       ELO
                     </th>
-                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th class="hidden sm:table-cell px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Typ
                     </th>
                   </tr>
@@ -391,7 +395,7 @@ const totalTournaments = db2Count;
                     
                     return (
                       <tr class={won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}>
-                        <td class="px-4 py-3 text-sm text-gray-900">
+                        <td class="px-2 py-2 sm:px-4 sm:py-3 text-sm text-gray-900">
                           <div>
                             {match.type === 2 && partnerInfo.name && (
                               <div class="text-xs text-blue-600 mb-1">
@@ -411,17 +415,17 @@ const totalTournaments = db2Count;
                             </div>
                           </div>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
+                        <td class="px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap">
                           <span class={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
                             won ? 'bg-green-100 text-green-800' :
                             lost ? 'bg-red-100 text-red-800' :
                             'bg-yellow-100 text-yellow-800'
                           }`}>
                             {isPlayerTeam1 ? `${match.score1}:${match.score2}` : `${match.score2}:${match.score1}`}
-                            {won ? ' Sieg' : lost ? ' Niederlage' : ' Unentschieden'}
+                            <span class="hidden sm:inline">{won ? ' Sieg' : lost ? ' Niederlage' : ' Unentschieden'}</span>
                           </span>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap text-sm">
+                        <td class="px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap text-sm">
                           {match.eloData ? (
                             <div>
                               <div class="font-medium text-gray-900">
@@ -438,7 +442,7 @@ const totalTournaments = db2Count;
                             <div class="text-gray-400">-</div>
                           )}
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                        <td class="hidden sm:table-cell px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap text-sm text-gray-500">
                           {match.type === 1 ? 'Einzel' : 'Doppel'}
                         </td>
                       </tr>
@@ -478,6 +482,13 @@ const totalTournaments = db2Count;
       </a>
     </div>
   </div>
+
+  <!-- On phones the four lists start collapsed so the match history is reachable -->
+  <script is:inline>
+    if (window.matchMedia('(max-width: 639px)').matches) {
+      document.querySelectorAll('details.pvp-card').forEach(d => d.removeAttribute('open'));
+    }
+  </script>
 
   <!-- ELO Chart Script -->
   <script is:inline define:vars={{ eloProgression }}>
@@ -608,10 +619,10 @@ const totalTournaments = db2Count;
         for (const [competition, day, total, matches] of groups) {
           html += `
             <div class="bg-white shadow rounded-lg overflow-hidden">
-              <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
-                <div class="flex justify-between items-center">
-                  <div>
-                    <h3 class="text-md font-semibold text-gray-900">${esc(competition)}</h3>
+              <div class="px-3 py-3 sm:px-6 sm:py-4 bg-gray-50 border-b border-gray-200">
+                <div class="flex justify-between items-center gap-3">
+                  <div class="min-w-0">
+                    <h3 class="text-sm sm:text-base font-semibold text-gray-900">${esc(competition)}</h3>
                     <p class="text-sm text-gray-600">${new Date(day).toLocaleDateString('de-DE')}</p>
                   </div>
                   <div class="text-right">
@@ -623,31 +634,31 @@ const totalTournaments = db2Count;
               <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200">
                   <thead class="bg-gray-50"><tr>
-                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Gegner/Partner</th>
-                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ergebnis</th>
-                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ELO</th>
-                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Typ</th>
+                    <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><span class="sm:hidden">Spiel</span><span class="hidden sm:inline">Gegner/Partner</span></th>
+                    <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ergebnis</th>
+                    <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ELO</th>
+                    <th class="hidden sm:table-cell px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Typ</th>
                   </tr></thead>
                   <tbody class="bg-white divide-y divide-gray-200">`;
           for (const [type, own, opp, partner, opponents, rating, change] of matches) {
             const won = own > opp, lost = own < opp;
             html += `
                     <tr class="${won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}">
-                      <td class="px-4 py-3 text-sm text-gray-900">
+                      <td class="px-2 py-2 sm:px-4 sm:py-3 text-sm text-gray-900">
                         ${type === 2 && partner != null ? `<div class="text-xs text-blue-600 mb-1">Partner: ${link(names, partner, 'hover:underline font-medium')}</div>` : ''}
                         <div class="flex flex-wrap gap-1"><span class="text-gray-600">vs.</span>
                           ${opponents.map(o => link(names, o, 'text-gray-900 hover:text-blue-600 hover:underline font-medium')).join('<span class="text-gray-500 mx-1">/</span>')}
                         </div>
                       </td>
-                      <td class="px-4 py-3 whitespace-nowrap">
+                      <td class="px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap">
                         <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full ${won ? 'bg-green-100 text-green-800' : lost ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'}">
-                          ${own}:${opp} ${won ? 'Sieg' : lost ? 'Niederlage' : 'Unentschieden'}
+                          ${own}:${opp}<span class="hidden sm:inline"> ${won ? 'Sieg' : lost ? 'Niederlage' : 'Unentschieden'}</span>
                         </span>
                       </td>
-                      <td class="px-4 py-3 whitespace-nowrap text-sm">
+                      <td class="px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap text-sm">
                         ${rating != null ? `<div class="font-medium text-gray-900">${rating}</div><div class="text-xs ${tone(change)}">${signed(change)}</div>` : '<div class="text-gray-400">-</div>'}
                       </td>
-                      <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">${type === 1 ? 'Einzel' : 'Doppel'}</td>
+                      <td class="hidden sm:table-cell px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap text-sm text-gray-500">${type === 1 ? 'Einzel' : 'Doppel'}</td>
                     </tr>`;
           }
           html += '</tbody></table></div></div>';

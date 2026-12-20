@@ -19,9 +19,9 @@ db.close();
 ---
 
 <Layout title="Alle Spieler - Kicker ELO">
-  <div class="space-y-6">
-    <div class="bg-white shadow rounded-lg p-6">
-      <h1 class="text-3xl font-bold text-gray-900 mb-2">
+  <div class="space-y-4 sm:space-y-6">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+      <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
         👥 Alle Spieler
       </h1>
       <p class="text-gray-600">
@@ -30,7 +30,7 @@ db.close();
     </div>
 
     <!-- Search and Filter -->
-    <div class="bg-white shadow rounded-lg p-6">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <div class="mb-4">
         <label for="search" class="block text-sm font-medium text-gray-700 mb-2">
           Spieler suchen
@@ -47,7 +47,7 @@ db.close();
     <!-- Players Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="players-grid">
       {playersWithRatings.map((player, index) => (
-        <div class="bg-white shadow rounded-lg p-6 player-card" data-name={`${player.firstName} ${player.lastName}`.toLowerCase()}>
+        <div class="bg-white shadow rounded-lg p-4 sm:p-6 player-card" data-name={`${player.firstName} ${player.lastName}`.toLowerCase()}>
           <div class="flex items-center justify-between mb-4">
             <h3 class="text-lg font-medium text-gray-900">
               <a href={`/players/${player.id}`} class="hover:text-blue-600">
