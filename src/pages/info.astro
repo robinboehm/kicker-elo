@@ -53,5 +53,29 @@ const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
         {stats.players.toLocaleString('de')} Spieler.
       </p>
     </section>
+
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold text-gray-900">Unterschiede zu wheeland.de</h2>
+      <p class="text-gray-700">
+        Gleiche Berechnung, aber vollständigere Daten: Spieltage werden hier auch dann neu gelesen, wenn auf
+        tfvb.de später Ergebnisse nachgetragen oder korrigiert werden. Die alte Version hat jeden Spieltag nur
+        einmal gelesen. Deshalb können einzelne Werte um ein paar Punkte abweichen.
+      </p>
+    </section>
+
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold text-gray-900">Telegram-Bot und Benachrichtigungen</h2>
+      <p class="text-gray-700">
+        Der Telegram-Bot des 1. TFC Berlin beantwortet Fragen zu ELO-Werten, Rangliste und Direktvergleichen.
+        Wer möchte, kann einem Spieler folgen („ELO folgen &lt;Name&gt;“) und bekommt nach dem nächtlichen
+        Update eine Privatnachricht, wenn sich dessen Werte ändern. Dafür wird nur die Telegram-Nutzer-ID mit
+        der Spieler-ID gespeichert; „ELO abmelden“ löscht den Eintrag sofort.
+      </p>
+      <p class="text-gray-700">
+        Für eigene Auswertungen gibt es die Daten als JSON:
+        <a class="text-blue-600 hover:underline" href="/api/ranking.json">/api/ranking.json</a>,
+        <code>/api/players/&lt;id&gt;.json</code> und <code>/players/&lt;id&gt;/history.json</code>.
+      </p>
+    </section>
   </div>
 </Layout>
