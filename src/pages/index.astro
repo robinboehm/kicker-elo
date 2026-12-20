@@ -196,7 +196,10 @@ db.close();
     </div>
 
     <!-- JavaScript für Sortierung -->
-    <script is:inline define:vars={{ extendedRanking }}>
+    <!-- Scraped names: serialized as JSON with every "<" escaped, so no tag can close the script -->
+    <script type="application/json" id="ranking-data" set:html={JSON.stringify(extendedRanking).replace(/</g, '\\u003c')}></script>
+    <script is:inline>
+      const extendedRanking = JSON.parse(document.getElementById('ranking-data').textContent);
       document.addEventListener('DOMContentLoaded', function() {
         let currentData = [...extendedRanking];
         let currentSort = 'combined';
