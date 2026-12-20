@@ -1,3 +1,6 @@
+# TFVB (Berlin) league, cup, relegation and qualification overviews.
+# One URL per line. New seasons: npm run sources:discover
+
 https://tfvb.de/index.php/landesliga?task=veranstaltung&veranstaltungid=232
 https://tfvb.de/index.php/landesliga?task=veranstaltung&veranstaltungid=214
 https://tfvb.de/index.php/landesliga?task=veranstaltung&veranstaltungid=203
@@ -107,7 +110,6 @@ https://tfvb.de/index.php/qualifikation-regionalliga?task=veranstaltung&veransta
 
 
 
-https://tfvb.de/index.php/pokal
 https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=222
 https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=184
 https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=168
@@ -122,7 +124,6 @@ https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=21
 https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=14
 https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=7
 
-https://tfvb.de/index.php/b-pokal
 https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=223
 https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=183
 https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=170
@@ -134,3 +135,164 @@ https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=76
 https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=68
 https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=46
 https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=24
+
+
+
+# landesliga 2026/2027
+https://tfvb.de/index.php/landesliga?task=veranstaltung&veranstaltungid=269
+# landesliga 2025/2026
+https://tfvb.de/index.php/landesliga?task=veranstaltung&veranstaltungid=254
+# landesliga 2024/2025
+https://tfvb.de/index.php/landesliga?task=veranstaltung&veranstaltungid=240
+# verbandsliga 2026/2027
+https://tfvb.de/index.php/verbandsliga?task=veranstaltung&veranstaltungid=270
+# verbandsliga 2025/2026
+https://tfvb.de/index.php/verbandsliga?task=veranstaltung&veranstaltungid=255
+# verbandsliga 2024/2025
+https://tfvb.de/index.php/verbandsliga?task=veranstaltung&veranstaltungid=241
+# bezirksliga 2026/2027
+https://tfvb.de/index.php/bezirksliga?task=veranstaltung&veranstaltungid=271
+# bezirksliga 2025/2026
+https://tfvb.de/index.php/bezirksliga?task=veranstaltung&veranstaltungid=256
+# bezirksliga 2024/2025
+https://tfvb.de/index.php/bezirksliga?task=veranstaltung&veranstaltungid=242
+# kreisliga 2026/2027
+https://tfvb.de/index.php/kreisliga?task=veranstaltung&veranstaltungid=272
+# kreisliga 2026/2027
+https://tfvb.de/index.php/kreisliga?task=veranstaltung&veranstaltungid=273
+# kreisliga 2025/2026
+https://tfvb.de/index.php/kreisliga?task=veranstaltung&veranstaltungid=257
+# kreisliga 2025/2026
+https://tfvb.de/index.php/kreisliga?task=veranstaltung&veranstaltungid=258
+# kreisliga 2024/2025
+https://tfvb.de/index.php/kreisliga?task=veranstaltung&veranstaltungid=243
+# kreisliga 2024/2025
+https://tfvb.de/index.php/kreisliga?task=veranstaltung&veranstaltungid=244
+# uebergangsliga 2026/2027
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=212
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=92
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=83
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=84
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=85
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=86
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=87
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=88
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=89
+# uebergangsliga 2012
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=90
+# uebergangsliga 2011
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=70
+# uebergangsliga 2011
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=74
+# uebergangsliga 2011
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=72
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=37
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=58
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=59
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=49
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=50
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=51
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=52
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=53
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=54
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=55
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=56
+# uebergangsliga 2010
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=47
+# uebergangsliga 2009
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=23
+# uebergangsliga 2009
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=30
+# uebergangsliga 2009
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=31
+# uebergangsliga 2009
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=32
+# uebergangsliga 2009
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=33
+# uebergangsliga 2009
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=34
+# uebergangsliga 2009
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=35
+# uebergangsliga 2009
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=36
+# uebergangsliga 2008
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=17
+# uebergangsliga 2008
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=18
+# uebergangsliga 2008
+https://tfvb.de/index.php/uebergangsliga?task=veranstaltung&veranstaltungid=20
+# pokal 2026/2027
+https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=274
+# pokal 2025/2026
+https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=260
+# pokal 2024/2025
+https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=246
+# pokal 2023/2024
+https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=230
+# pokal 2008
+https://tfvb.de/index.php/pokal?task=veranstaltung&veranstaltungid=13
+# b-pokal 2026/2027
+https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=275
+# b-pokal 2025/2026
+https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=261
+# b-pokal 2024/2025
+https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=247
+# b-pokal 2023/2024
+https://tfvb.de/index.php/b-pokal?task=veranstaltung&veranstaltungid=231
+# relegation 2026/2027
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=267
+# relegation 2024/2025
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=253
+# relegation 2023/2024
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=239
+# relegation 2022/2023
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=227
+# relegation 2018/2019
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=188
+# relegation 2017/2018
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=175
+# relegation 2016
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=146
+# relegation 2015
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=133
+# relegation 2014
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=120
+# relegation 2013
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=102
+# relegation 2012
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=91
+# relegation 2011
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=71
+# relegation 2010
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=57
+# relegation 2009
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=29
+# relegation 2008
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=16
+# relegation 2007
+https://tfvb.de/index.php/relegation?task=veranstaltung&veranstaltungid=8
+# qualifikation-regionalliga 2026/2027
+https://tfvb.de/index.php/qualifikation-regionalliga?task=veranstaltung&veranstaltungid=278
+# qualifikation-regionalliga 2025/2026
+https://tfvb.de/index.php/qualifikation-regionalliga?task=veranstaltung&veranstaltungid=264
+# qualifikation-regionalliga 2023/2024
+https://tfvb.de/index.php/qualifikation-regionalliga?task=veranstaltung&veranstaltungid=238
