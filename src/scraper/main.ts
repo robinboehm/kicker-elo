@@ -39,8 +39,11 @@ export function readSourceFiles(paths: string[]): string[] {
   return [...new Set(urls)];
 }
 
-function absolute(href: string, base: string): string {
-  return new URL(href, base).toString();
+/** Resolves a link found on a scraped page; only same-site links are followed. */
+export function absolute(href: string, base: string): string {
+  const url = new URL(href, base);
+  if (url.origin !== new URL(base).origin) throw new Error(`off-site link ignored: ${url}`);
+  return url.toString();
 }
 
 
