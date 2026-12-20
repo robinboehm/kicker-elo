@@ -120,3 +120,4 @@ db-tfvb copy.sqlite
 /db-tfvb.sqlite
 /db-tfvb.*.sqlite*
 *.sqlite-journal
+public/changes.json

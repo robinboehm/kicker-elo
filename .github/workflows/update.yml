@@ -71,6 +71,12 @@ jobs:
       - name: Verify stored ELO matches a fresh recomputation
         run: npm run verify:elo -- "$DB"
 
+      - name: List ELO changes for notifications (published as /changes.json)
+        run: |
+          gunzip -c db-tfvb.previous.sqlite.gz > previous.sqlite
+          npm run changes -- previous.sqlite "$DB" public/changes.json
+          rm previous.sqlite
+
       - name: Upload database
         run: |
           sqlite3 "$DB" 'VACUUM'
@@ -89,9 +95,20 @@ jobs:
   deploy:
     needs: update
     runs-on: ubuntu-latest
+    env:
+      N8N_WEBHOOK_URL: ${{ secrets.N8N_WEBHOOK_URL }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      # Telegram notifications are sent by an n8n workflow, which reads
+      # /changes.json. Subscribers live only in n8n, not in this repository.
+      - name: Notify n8n
+        if: env.N8N_WEBHOOK_URL != ''
+        run: |
+          curl -fsS --retry 3 -X POST "$N8N_WEBHOOK_URL" \
+            -H 'Content-Type: application/json' \
+            -d '{"changesUrl":"https://elo.tfcb.de/changes.json","run":"${{ github.run_id }}"}'

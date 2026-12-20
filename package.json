@@ -13,7 +13,8 @@
     "scrape": "tsx src/scraper/main.ts",
     "verify:elo": "tsx src/scraper/verify-elo.ts",
     "validate:scrape": "tsx src/scraper/validate-scrape.ts",
-    "sources:discover": "tsx src/scraper/discover-sources.ts"
+    "sources:discover": "tsx src/scraper/discover-sources.ts",
+    "changes": "tsx src/scraper/changes.ts"
   },
   "dependencies": {
     "astro": "^5.13.7",

@@ -77,3 +77,16 @@ Live unter **https://elo.tfcb.de** (GitHub Pages, Repository `robinboehm/kicker-
    (steht auch in `public/CNAME`). DNS: `elo.tfcb.de CNAME robinboehm.github.io.`
 2. Release `database` mit `db-tfvb.sqlite.gz` anlegen (Startpunkt: die erste vollständig gecrawlte Datenbank).
 3. Optional die Repository-Variable `CONTACT_EMAIL` setzen (Kontakt für Löschanfragen auf der Info-Seite).
+
+## JSON-API (statisch, wird mit der Seite gebaut)
+
+| Pfad | Inhalt |
+|---|---|
+| `/api/ranking.json` | alle aktiven Spieler nach Kombi-ELO: Rang, ELO (Kombi/Einzel/Doppel), Spiele |
+| `/api/players/<id>.json` | ELO, Statistik, letzte 10 Wettbewerbe, alle Gegner und Partner mit Bilanz und ELO-Saldo |
+| `/players/<id>/history.json` | komplette Match-Historie (kompakt) |
+| `/players.json` | Index `[id, name, elo, spiele]` für die Namenssuche |
+| `/changes.json` | Änderungen des letzten nächtlichen Laufs (für Telegram-Benachrichtigungen) |
+
+Nach dem Deploy ruft die Action optional den n8n-Webhook aus dem Secret `N8N_WEBHOOK_URL` auf.
+Die Abos der Telegram-Benachrichtigungen liegen nur in n8n, nicht in diesem Repository.
