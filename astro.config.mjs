@@ -5,7 +5,7 @@ import tailwind from '@astrojs/tailwind';
 export default defineConfig({
   integrations: [tailwind()],
   output: 'static',
-  site: 'https://kicker-elo.robinboehm.com',
+  site: 'https://elo.tfcb.de',
   build: {
     assets: 'assets'
   }

@@ -53,7 +53,7 @@ jobs:
 
       - name: Download database
         run: |
-          gh release download "$RELEASE_TAG" --pattern "$DB.gz" --output "$DB.gz"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DB.gz" --output "$DB.gz"
           gunzip -k "$DB.gz"
           mv "$DB.gz" db-tfvb.previous.sqlite.gz
 
@@ -75,7 +75,7 @@ jobs:
         run: |
           sqlite3 "$DB" 'VACUUM'
           gzip -9 -k -f "$DB"
-          gh release upload "$RELEASE_TAG" "$DB.gz" db-tfvb.previous.sqlite.gz --clobber
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$DB.gz" db-tfvb.previous.sqlite.gz --clobber
 
       - name: Build site
         run: npm run build

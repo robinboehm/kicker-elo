@@ -71,6 +71,9 @@ gehören nicht in die Berliner Liste.
 
 ## Deployment
 
-1. GitHub Pages für das Repository aktivieren (Source: GitHub Actions).
+Live unter **https://elo.tfcb.de** (GitHub Pages, Repository `robinboehm/kicker-elo`, Branch `master`).
+
+1. GitHub Pages für das Repository aktivieren (Source: GitHub Actions), Custom Domain `elo.tfcb.de`
+   (steht auch in `public/CNAME`). DNS: `elo.tfcb.de CNAME robinboehm.github.io.`
 2. Release `database` mit `db-tfvb.sqlite.gz` anlegen (Startpunkt: die erste vollständig gecrawlte Datenbank).
 3. Optional die Repository-Variable `CONTACT_EMAIL` setzen (Kontakt für Löschanfragen auf der Info-Seite).
