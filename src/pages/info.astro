@@ -56,6 +56,14 @@ const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
         Waage). Deshalb kann die Kombi-ELO auch höher oder niedriger als Einzel- und Doppel-ELO liegen.
       </p>
       <p class="text-gray-700">
+        <strong>Warum liegt die Kombi-ELO bei vielen über Einzel und Doppel?</strong> Einzel, Doppel und Kombi
+        sind drei getrennte Ranglisten, die jeweils bei 1000 starten. Wer gut spielt, gewinnt im Einzel und im
+        Doppel öfter als erwartet – in der Kombi-ELO sammeln sich diese Gewinne aus beiden Spielarten, in Einzel-
+        und Doppel-ELO jeweils nur aus einem Teil der Spiele. Die Kombi-ELO zieht das Feld deshalb weiter
+        auseinander: Starke Spieler:innen stehen dort höher als in Einzel und Doppel, schwächere tiefer. Wer
+        kaum Einzel spielt, hat außerdem eine Einzel-ELO, die noch nah an 1000 liegt.
+      </p>
+      <p class="text-gray-700">
         Die Berechnung ist identisch mit der ursprünglichen Version von kicker-elo (wheeland.de) und wird
         automatisch gegen deren Datenbank geprüft. Stand: {stats.matches.toLocaleString('de')} Spiele,
         {stats.players.toLocaleString('de')} Spieler.
