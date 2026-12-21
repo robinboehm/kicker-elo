@@ -135,6 +135,7 @@ const initialRanking = withRanks(
               <option value="single">Einzel-ELO</option>
               <option value="double">Doppel-ELO</option>
               <option value="winRate">Siegrate</option>
+              <option value="matchCount">Spiele gesamt</option>
               <option value="matchesLast12Months">Spiele 12 Mon.</option>
             </select>
           </div>
@@ -317,6 +318,10 @@ const initialRanking = withRanks(
                 valueA = a.winRate;
                 valueB = b.winRate;
                 break;
+              case 'matchCount':
+                valueA = a.matchCount;
+                valueB = b.matchCount;
+                break;
               case 'matchesLast12Months':
                 valueA = a.matchesLast12Months;
                 valueB = b.matchesLast12Months;
@@ -343,7 +348,8 @@ const initialRanking = withRanks(
         // Event Listener für Spalten-Header
         document.querySelectorAll('th[data-sort]').forEach(header => {
           header.addEventListener('click', function() {
-            const sortBy = this.dataset.sort;
+            // der Rang folgt der Kombi-ELO
+            const sortBy = this.dataset.sort === 'rank' ? 'combined' : this.dataset.sort;
             currentSort = sortBy;
             sortSelect.value = sortBy;
             const sortedData = sortData(currentSort);
