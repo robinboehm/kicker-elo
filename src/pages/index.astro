@@ -28,9 +28,12 @@ db.close();
 // Standard: nur wer in den letzten 2 Jahren ein gewertetes Spiel hatte (umschaltbar)
 const DEFAULT_ACTIVE_YEARS = 2;
 const activeSince = (years: number) => Math.floor(Date.now() / 1000) - Math.round(years * 365.25 * 86400);
-const initialRanking = extendedRanking
-  .filter((e) => (e.lastPlayed ?? 0) >= activeSince(DEFAULT_ACTIVE_YEARS))
-  .map((e, i) => ({ ...e, rank: i + 1 }));
+// Platz = 1 + Anzahl mit höherer Gesamt-ELO: Gleichstand teilt sich den Platz (wie im Wrapped)
+const withRanks = <T extends { combinedRating: number }>(list: T[]) =>
+  list.map((e) => ({ ...e, rank: 1 + list.filter((o) => o.combinedRating > e.combinedRating).length }));
+const initialRanking = withRanks(
+  extendedRanking.filter((e) => (e.lastPlayed ?? 0) >= activeSince(DEFAULT_ACTIVE_YEARS))
+);
 ---
 
 <Layout title="Kicker ELO Rankings">
@@ -227,10 +230,12 @@ const initialRanking = extendedRanking
         const sortSelect = document.getElementById('sortBy');
         const tableBody = document.getElementById('rankingTableBody');
         
+        // Platz nach Gesamt-ELO; Gleichstand teilt sich den Platz (wie im Wrapped)
         function updateRanks(data) {
-          data.forEach((entry, index) => {
-            entry.rank = index + 1;
-          });
+          const values = data.map(e => e.combinedRating).sort((a, b) => b - a);
+          const first = new Map();
+          values.forEach((v, i) => { if (!first.has(v)) first.set(v, i + 1); });
+          data.forEach(entry => { entry.rank = first.get(entry.combinedRating); });
         }
         
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

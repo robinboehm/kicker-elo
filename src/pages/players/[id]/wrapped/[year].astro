@@ -358,6 +358,9 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
               <div><span class="year">{w.year}</span><span class="pl">Platz</span><span class="vv hl">{n(s.rank)}</span><span class="of">von {n(s.activePlayers)}</span></div>
             </div>
           )}
+          {tm.rank != null && s.rank != null && (
+            <p class="small">Platz in der ELO-Rangliste unter allen, die im jeweiligen Jahr ein gewertetes Spiel hatten (Rangliste mit Filter „1 Jahr“).</p>
+          )}
           {rankDelta != null && (
             <p class="lead">
               {rankDelta > 0 ? `${n(rankDelta)} Plätze nach oben geklettert! 🚀`

@@ -240,6 +240,8 @@ export class WrappedData {
   private ratedPerYear = new Map<number, Map<number, number>>();
   private summaries = new Map<string, YearSummary>();
   private yearEnd = new Map<number, Map<number, number>>();
+  /** Year of the newest competition: its year-end ELO is the current ELO (same as the ranking) */
+  private latestYear = 0;
   /** competition id -> player id -> final place */
   private places = new Map<number, Map<number, number>>();
   /** "cid:position:player" -> combined ELO before the game, Berlin championship only (best win) */
@@ -251,6 +253,7 @@ export class WrappedData {
       for (const p of db.prepare('SELECT id, firstName, lastName FROM players').all() as any[]) {
         this.names.set(p.id, { firstName: p.firstName, lastName: p.lastName });
       }
+      this.latestYear = (db.prepare('SELECT MAX(year) y FROM competitions').get() as any)?.y ?? 0;
       for (const e of db.prepare('SELECT player_id, combined FROM elo_current').all() as any[]) {
         this.currentElo.set(e.player_id, e.combined);
       }
@@ -418,12 +421,19 @@ export class WrappedData {
     };
   }
 
-  /** Combined ELO after the last rated game of the year for everyone active in it. */
+  /**
+   * Combined ELO after the last rated game of the year for everyone active in it.
+   * For the newest year this is the current ELO as shown in the ranking.
+   */
   private yearEndElo(year: number): Map<number, number> {
     let result = this.yearEnd.get(year);
     if (result) return result;
     result = new Map();
     for (const [pid, rows] of this.years.get(year) ?? []) {
+      if (year === this.latestYear && rows.some((r) => r.rating != null) && this.currentElo.has(pid)) {
+        result.set(pid, this.currentElo.get(pid)!);
+        continue;
+      }
       for (let i = rows.length - 1; i >= 0; i--) {
         const r = rows[i];
         if (r.rating != null) {
