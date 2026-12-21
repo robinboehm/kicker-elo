@@ -9,10 +9,11 @@ export const getStaticPaths: GetStaticPaths = () => {
   return players.map((p) => ({ params: { id: String(p.id) } }));
 };
 
-// The first 10 competitions are rendered into the page itself.
+// Complete history. The player page renders the newest 10 competitions itself and skips them here;
+// the Telegram bot needs all of them for head-to-head questions.
 export const GET: APIRoute = ({ params }) => {
   const db = new KickerEloDatabase('./db-tfvb.sqlite');
-  const history = buildPlayerHistory(db, Number(params.id), 10);
+  const history = buildPlayerHistory(db, Number(params.id));
   db.close();
   return new Response(JSON.stringify(history), { headers: { 'Content-Type': 'application/json' } });
 };

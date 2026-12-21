@@ -614,7 +614,7 @@ const totalTournaments = db2Count;
   </script>
 
   <!-- Load All Functionality: older competitions come from /players/<id>/history.json -->
-  <script is:inline define:vars={{ playerId: parseInt(id!), totalTournaments }}>
+  <script is:inline define:vars={{ playerId: parseInt(id!), totalTournaments, rendered: initialGroupedMatches.length }}>
     document.addEventListener('DOMContentLoaded', function() {
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const loadAllBtn = document.getElementById('load-all-btn');
@@ -650,7 +650,8 @@ const totalTournaments = db2Count;
 
       function render({ names, groups }) {
         let html = '';
-        for (const [competition, day, total, matches] of groups) {
+        // the newest competitions are already on the page
+        for (const [competition, day, total, matches] of groups.slice(rendered)) {
           html += `
             <div class="bg-white shadow rounded-lg overflow-hidden">
               <div class="px-3 py-3 sm:px-6 sm:py-4 bg-gray-50 border-b border-gray-200">
