@@ -1,5 +1,6 @@
-# Nightly: scrape new TFVB results, recompute ELO, build the static site and
-# deploy it to GitHub Pages.
+# Nightly: scrape new TFVB results, recompute ELO, then build and deploy the
+# site (site.yml). Changes to the site alone do not need this workflow: a push
+# to master deploys them through site.yml with the stored database.
 #
 # The SQLite database is too big to commit on every run, so it lives as an
 # asset of the GitHub release "database" (db-tfvb.sqlite.gz). Each run
@@ -87,29 +88,18 @@ jobs:
         run: |
           sqlite3 "$DB" 'VACUUM'
           gzip -9 -k -f "$DB"
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$DB.gz" db-tfvb.previous.sqlite.gz --clobber
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$DB.gz" db-tfvb.previous.sqlite.gz public/changes.json --clobber
 
-      - name: Build site
-        run: npm run build
-        env:
-          PUBLIC_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
+  site:
     needs: update
+    uses: ./.github/workflows/site.yml
+
+  notify:
+    needs: site
     runs-on: ubuntu-latest
     env:
       N8N_WEBHOOK_URL: ${{ secrets.N8N_WEBHOOK_URL }}
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-
       # Telegram notifications are sent by an n8n workflow, which reads
       # /changes.json. Subscribers live only in n8n, not in this repository.
       - name: Notify n8n

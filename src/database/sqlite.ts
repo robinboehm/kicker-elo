@@ -215,7 +215,15 @@ export class KickerEloDatabase {
 
 
   getPlayerMatchesByTournament(playerId: number, competitionId: number): any[] {
-    const stmt = this.db.prepare(`
+    return this.getPlayerMatchesGrouped(playerId, competitionId).get(competitionId) ?? [];
+  }
+
+  /**
+   * All games of a player per competition id, in playing order. One query for the
+   * whole history: asking per competition made up most of the build time.
+   */
+  getPlayerMatchesGrouped(playerId: number, competitionId?: number): Map<number, any[]> {
+    const rated = this.db.prepare(`
       SELECT 
         m.*,
         c.name as competition_name,
@@ -227,21 +235,27 @@ export class KickerEloDatabase {
         p11.firstName as p11_firstName, p11.lastName as p11_lastName,
         p22.firstName as p22_firstName, p22.lastName as p22_lastName,
         pm.id as played_match_id
-      FROM matches m
+      FROM played_matches pm
+      JOIN matches m ON m.id = pm.match_id
       JOIN competitions c ON m.competition_id = c.id
-      JOIN played_matches pm ON m.id = pm.match_id
       JOIN players p1 ON m.p1 = p1.id
       JOIN players p2 ON m.p2 = p2.id
       LEFT JOIN players p11 ON m.p11 = p11.id
       LEFT JOIN players p22 ON m.p22 = p22.id
-      WHERE pm.player_id = ? AND c.id = ?
-      ORDER BY m.position ASC
-    `);
+      WHERE pm.player_id = ? ${competitionId != null ? 'AND m.competition_id = ?' : ''}
+      ORDER BY m.competition_id, m.position, m.id
+    `).all(playerId, ...(competitionId != null ? [competitionId] : [])) as any[];
 
-    const rated = stmt.all(playerId, competitionId) as any[];
+    const groups = new Map<number, any[]>();
+    const add = (row: any) => {
+      const list = groups.get(row.competition_id);
+      if (list) list.push(row); else groups.set(row.competition_id, [row]);
+    };
+    rated.forEach(add);
     const unrated = this.getPlayerUnratedMatches(playerId, competitionId);
-    if (unrated.length === 0) return rated;
-    return [...rated, ...unrated].sort((a, b) => a.position - b.position);
+    unrated.forEach(add);
+    for (const id of new Set(unrated.map((u) => u.competition_id))) groups.get(id)!.sort((a, b) => a.position - b.position);
+    return groups;
   }
 
   getPlayerEloHistory(playerId: number): any[] {

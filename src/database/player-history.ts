@@ -34,10 +34,11 @@ export function buildPlayerHistory(db: KickerEloDatabase, playerId: number, offs
   };
 
   const groups: PlayerHistory['groups'] = [];
+  const games = db.getPlayerMatchesGrouped(playerId);
   for (const t of db.getPlayerTournaments(playerId, offset, 99999)) {
     const matches: PlayerHistory['groups'][number][3] = [];
     let total = 0;
-    for (const m of db.getPlayerMatchesByTournament(playerId, t.competition_id)) {
+    for (const m of games.get(t.competition_id) ?? []) {
       const team1 = m.p1 === playerId || m.p11 === playerId;
       const p1 = name(m.p1, m.p1_firstName, m.p1_lastName);
       const p2 = name(m.p2, m.p2_firstName, m.p2_lastName);
