@@ -1,0 +1,9 @@
+# Names that always win over what the scraper stores, applied on every run
+# (npm run scrape -- ... --names sources/player-names.tsv).
+#
+# Use it for privacy requests (anonymised players) and for name changes of
+# players who no longer play: the nightly run only re-reads recent games, so
+# it never sees a name change of an inactive player on tfvb.de.
+#
+# id<TAB>first name<TAB>last name
+8054	Te	Lo

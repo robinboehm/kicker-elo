@@ -67,6 +67,7 @@ jobs:
           set +e
           npm run scrape -- "$DB" \
             -l sources/tfvb-league.sources \
+            --names sources/player-names.tsv \
             -t ${{ inputs.tournament_seasons || '23 24' }} \
             --refresh-days ${{ inputs.refresh_days || '45' }} \
             ${{ inputs.backfill_unrated && '--backfill-unrated' || '' }}

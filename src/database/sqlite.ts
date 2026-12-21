@@ -25,8 +25,16 @@ export class KickerEloDatabase {
   getPlayerUnratedMatches(playerId: number, competitionId?: number): any[] {
     if (!this.hasUnrated) return [];
     const rows = this.db.prepare(`
-      SELECT u.*, c.name as competition_name, c.type as competition_type, c.unixTimestamp, c.year, c.month, c.day
+      SELECT u.*, c.name as competition_name, c.type as competition_type, c.unixTimestamp, c.year, c.month, c.day,
+        COALESCE(q1.firstName || ' ' || q1.lastName, u.n1) as n1,
+        COALESCE(q2.firstName || ' ' || q2.lastName, u.n2) as n2,
+        COALESCE(q11.firstName || ' ' || q11.lastName, u.n11) as n11,
+        COALESCE(q22.firstName || ' ' || q22.lastName, u.n22) as n22
       FROM unrated_matches u JOIN competitions c ON c.id = u.competition_id
+      LEFT JOIN players q1 ON q1.id = u.p1 AND u.p1 > 0
+      LEFT JOIN players q2 ON q2.id = u.p2 AND u.p2 > 0
+      LEFT JOIN players q11 ON q11.id = u.p11 AND u.p11 > 0
+      LEFT JOIN players q22 ON q22.id = u.p22 AND u.p22 > 0
       WHERE (u.p1 = ? OR u.p2 = ? OR u.p11 = ? OR u.p22 = ?) ${competitionId != null ? 'AND u.competition_id = ?' : ''}
       ORDER BY c.unixTimestamp, c.id, u.position
     `).all(...[playerId, playerId, playerId, playerId], ...(competitionId != null ? [competitionId] : [])) as any[];

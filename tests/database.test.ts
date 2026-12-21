@@ -68,3 +68,15 @@ test('unrated games are shown with the competition, between the rated ones', () 
   assert.ok(unrated[4][0] < 0 && history.names[unrated[4][0]] === 'Nils N');
   site.close();
 });
+
+test('fixed names (privacy requests) overwrite stored names', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'elo-')), 'db.sqlite');
+  const db = new ScraperDatabase(path, 18, 24);
+  db.addPlayer(8054, 'Real', 'Name');
+  assert.equal(db.applyNames([{ id: 8054, firstName: 'Te', lastName: 'Lo' }]), 1);
+  assert.equal(db.applyNames([{ id: 8054, firstName: 'Te', lastName: 'Lo' }]), 0, 'unchanged');
+  db.close();
+  const site = new KickerEloDatabase(path);
+  assert.equal(`${site.getPlayer(8054)?.firstName} ${site.getPlayer(8054)?.lastName}`, 'Te Lo');
+  site.close();
+});

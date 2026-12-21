@@ -188,6 +188,18 @@ export class ScraperDatabase {
       .run(this.nextMatchId(), competitionId, position, MatchType.Double, score1, score2, p1a, p2a, p1b, p2b);
   }
 
+  /** Sets fixed names (privacy requests, renames of inactive players). Returns the number of changed players. */
+  applyNames(names: { id: number; firstName: string; lastName: string }[]): number {
+    const upd = this.db.prepare(
+      'UPDATE players SET firstName = ?, lastName = ? WHERE id = ? AND (firstName IS NOT ? OR lastName IS NOT ?)'
+    );
+    let changed = 0;
+    this.transaction(() => {
+      for (const n of names) changed += upd.run(n.firstName, n.lastName, n.id, n.firstName, n.lastName).changes;
+    });
+    return changed;
+  }
+
   /** Replaces the unrated (display only) games of a competition. Returns true if something changed. */
   setUnratedMatches(
     competitionId: number,

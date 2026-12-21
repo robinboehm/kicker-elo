@@ -28,6 +28,19 @@ const TOURNAMENT_OVERVIEW: Record<TournamentSource, string> = {
   [TournamentSource.DTFB]: 'https://dtfb.de/wettbewerbe/turnierserie/turnierergebnisse'
 };
 
+/** Reads sources/player-names.tsv: "id<TAB>first<TAB>last", # comments. */
+export function readNameFile(path: string): { id: number; firstName: string; lastName: string }[] {
+  const out: { id: number; firstName: string; lastName: string }[] = [];
+  for (const raw of readFileSync(path, 'utf-8').split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const [id, firstName, lastName] = raw.split('\t').map((x) => x.trim());
+    if (!(Number(id) > 0) || firstName === undefined || !lastName) throw new Error(`${path}: invalid line "${line}"`);
+    out.push({ id: Number(id), firstName, lastName });
+  }
+  return out;
+}
+
 export function readSourceFiles(paths: string[]): string[] {
   const urls: string[] = [];
   for (const path of paths) {
@@ -102,6 +115,7 @@ async function main() {
     .option('--refresh-days <days>', 're-scrape stored competitions of the last N days and replace changed matches', '0')
     .option('--backfill-unrated', 'also read all stored tournaments of the given seasons, but only to store games without rating (rated matches stay untouched)')
     .option('-r, --recompute', 'force recomputation of ELO')
+    .option('--names <path>', 'file with fixed player names (privacy requests, renames), applied after scraping')
     .parse();
 
   const opts = program.opts();
@@ -205,6 +219,11 @@ async function main() {
           console.error(`Tournament page ${page} failed: ${e}`);
         }
       }
+    }
+
+    if (opts.names) {
+      const n = db.applyNames(readNameFile(opts.names));
+      console.log(`Fixed names from ${opts.names}: ${n} changed`);
     }
 
     if (changed || opts.recompute) db.recompute();
