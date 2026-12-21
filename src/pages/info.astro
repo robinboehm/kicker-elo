@@ -48,6 +48,14 @@ const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
         <li>Spiele werden chronologisch nach Spieltag gewertet; alle Spieler eines Spiels werden mit den Werten von vor dem Spiel verglichen.</li>
       </ul>
       <p class="text-gray-700">
+        <strong>Zählt das Doppel in der Kombi-ELO mehr als das Einzel?</strong> Nein. Die Kombi-ELO ist kein
+        Mittelwert aus Einzel- und Doppel-ELO, sondern ein eigener Wert, der sich nach jedem Spiel ändert –
+        Einzel wie Doppel, mit demselben k-Faktor. Im Einzel wird die eigene Kombi-ELO mit der des Gegners
+        verglichen, im Doppel der Mittelwert beider Partner mit dem der Gegner. Wer mehr Doppel spielt, dessen
+        Kombi-ELO wird einfach öfter von Doppeln bewegt (insgesamt halten sich Einzel und Doppel etwa die
+        Waage). Deshalb kann die Kombi-ELO auch höher oder niedriger als Einzel- und Doppel-ELO liegen.
+      </p>
+      <p class="text-gray-700">
         Die Berechnung ist identisch mit der ursprünglichen Version von kicker-elo (wheeland.de) und wird
         automatisch gegen deren Datenbank geprüft. Stand: {stats.matches.toLocaleString('de')} Spiele,
         {stats.players.toLocaleString('de')} Spieler.
