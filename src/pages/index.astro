@@ -8,11 +8,11 @@ const db = new KickerEloDatabase('./db-tfvb.sqlite');
 const stats = db.getStats();
 // Kacheln je Zeitraum (wie die Auswahl über der Rangliste); "alle" = Gesamtzahlen
 const yearsAgo = (years: number) => Math.floor(Date.now() / 1000) - Math.round(years * 365.25 * 86400);
-const periodStats: Record<string, { players: number; matches: number; competitions: number }> = {
+const periodStats = {
   '1': db.getStatsSince(yearsAgo(1)),
   '2': db.getStatsSince(yearsAgo(2)),
   '3': db.getStatsSince(yearsAgo(3)),
-  alle: stats,
+  alle: db.getStatsSince(0),
 };
 const shown = periodStats['1'];
 const extendedRanking = db.getRanking('combined')
@@ -49,7 +49,7 @@ const initialRanking = withRanks(
     </div>
 
     <!-- Stats Cards -->
-    <div class="grid grid-cols-3 gap-2 sm:gap-6">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-6">
       <div class="bg-white shadow rounded-lg p-4 sm:p-6">
         <div class="flex items-center">
           <div class="flex-shrink-0 hidden sm:block">
@@ -86,13 +86,28 @@ const initialRanking = withRanks(
         <div class="flex items-center">
           <div class="flex-shrink-0 hidden sm:block">
             <div class="w-8 h-8 bg-yellow-500 rounded-md flex items-center justify-center">
+              <span class="text-white font-semibold">🤝</span>
+            </div>
+          </div>
+          <div class="sm:ml-5 w-0 flex-1">
+            <dl>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Liga-Begegnungen</dt>
+              <dd data-stat="leagues" class="text-base sm:text-lg font-medium text-gray-900">{shown.leagues.toLocaleString('de')}</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+        <div class="flex items-center">
+          <div class="flex-shrink-0 hidden sm:block">
+            <div class="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center">
               <span class="text-white font-semibold">🏆</span>
             </div>
           </div>
           <div class="sm:ml-5 w-0 flex-1">
             <dl>
-              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate"><span class="sm:hidden">Spieltage</span><span class="hidden sm:inline">Spieltage &amp; Turniere</span></dt>
-              <dd data-stat="competitions" class="text-base sm:text-lg font-medium text-gray-900">{shown.competitions.toLocaleString('de')}</dd>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Turnierdisziplinen</dt>
+              <dd data-stat="tournaments" class="text-base sm:text-lg font-medium text-gray-900">{shown.tournaments.toLocaleString('de')}</dd>
             </dl>
           </div>
         </div>
@@ -213,7 +228,7 @@ const initialRanking = withRanks(
         function updateNote(n) {
           const v = activeSelect.value;
           const ps = periodStats[v];
-          for (const key of ['players', 'matches', 'competitions']) {
+          for (const key of ['players', 'matches', 'leagues', 'tournaments']) {
             const el = document.querySelector(`[data-stat="${key}"]`);
             if (el && ps) el.textContent = ps[key].toLocaleString('de');
           }

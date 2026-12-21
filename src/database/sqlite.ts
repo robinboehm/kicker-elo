@@ -389,7 +389,10 @@ export class KickerEloDatabase {
     };
   }
 
-  /** Players with a rated game, rated games and competitions with games since a unix time. */
+  /**
+   * Players with a rated game, rated games, league encounters and tournament
+   * disciplines (competitions with games) since a unix time.
+   */
   getStatsSince(since: number) {
     return this.db.prepare(`
       SELECT
@@ -397,8 +400,12 @@ export class KickerEloDatabase {
            JOIN competitions c ON c.id = m.competition_id WHERE c.unixTimestamp >= @since) as players,
         (SELECT COUNT(*) FROM matches m JOIN competitions c ON c.id = m.competition_id WHERE c.unixTimestamp >= @since) as matches,
         (SELECT COUNT(DISTINCT m.competition_id) FROM matches m JOIN competitions c ON c.id = m.competition_id
-           WHERE c.unixTimestamp >= @since) as competitions
-    `).get({ since }) as { players: number; matches: number; competitions: number };
+           WHERE c.unixTimestamp >= @since AND c.type = @league) as leagues,
+        (SELECT COUNT(DISTINCT m.competition_id) FROM matches m JOIN competitions c ON c.id = m.competition_id
+           WHERE c.unixTimestamp >= @since AND c.type = @tournament) as tournaments
+    `).get({ since, league: 1, tournament: 3 }) as { // CompetitionType.League / .Tournament
+      players: number; matches: number; leagues: number; tournaments: number;
+    };
   }
 
   close() {
