@@ -11,8 +11,41 @@ import type {
 export class KickerEloDatabase {
   private db: Database.Database;
 
+  private hasUnrated: boolean;
+
   constructor(dbPath: string) {
     this.db = new Database(dbPath, { readonly: true });
+    this.hasUnrated = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'unrated_matches'").get();
+  }
+
+  /**
+   * Tournament games with a player without tfvb.de profile (display only, no ELO),
+   * in the same row shape as getPlayerMatchesByTournament(); unknown players have id 0.
+   */
+  getPlayerUnratedMatches(playerId: number, competitionId?: number): any[] {
+    if (!this.hasUnrated) return [];
+    const rows = this.db.prepare(`
+      SELECT u.*, c.name as competition_name, c.type as competition_type, c.unixTimestamp, c.year, c.month, c.day
+      FROM unrated_matches u JOIN competitions c ON c.id = u.competition_id
+      WHERE (u.p1 = ? OR u.p2 = ? OR u.p11 = ? OR u.p22 = ?) ${competitionId != null ? 'AND u.competition_id = ?' : ''}
+      ORDER BY c.unixTimestamp, c.id, u.position
+    `).all(...[playerId, playerId, playerId, playerId], ...(competitionId != null ? [competitionId] : [])) as any[];
+    const split = (n: string | null) => {
+      const t = (n ?? '').trim();
+      const i = t.lastIndexOf(' ');
+      return i < 0 ? ['', t] : [t.slice(0, i), t.slice(i + 1)];
+    };
+    return rows.map((u) => {
+      const [f1, l1] = split(u.n1), [f2, l2] = split(u.n2), [f11, l11] = split(u.n11), [f22, l22] = split(u.n22);
+      return {
+        ...u,
+        competition_id: u.competition_id,
+        p1_firstName: f1, p1_lastName: l1, p2_firstName: f2, p2_lastName: l2,
+        p11_firstName: f11, p11_lastName: l11, p22_firstName: f22, p22_lastName: l22,
+        played_match_id: null,
+        unrated: true,
+      };
+    });
   }
 
   // Players
@@ -146,24 +179,28 @@ export class KickerEloDatabase {
 
   // Neue Methode für gruppierte Turniere mit Pagination
   getPlayerTournaments(playerId: number, offset = 0, limit = 10): any[] {
+    const unrated = this.hasUnrated
+      ? `UNION ALL SELECT u.competition_id FROM unrated_matches u WHERE u.p1 = @p OR u.p2 = @p OR u.p11 = @p OR u.p22 = @p`
+      : '';
     const stmt = this.db.prepare(`
-      SELECT DISTINCT
+      SELECT
         c.id as competition_id,
         c.name as competition_name,
         c.type as competition_type,
         c.unixTimestamp,
         c.year, c.month, c.day,
-        COUNT(m.id) as match_count
-      FROM competitions c
-      JOIN matches m ON c.id = m.competition_id
-      JOIN played_matches pm ON m.id = pm.match_id
-      WHERE pm.player_id = ?
+        COUNT(*) as match_count
+      FROM (
+        SELECT m.competition_id FROM played_matches pm JOIN matches m ON m.id = pm.match_id WHERE pm.player_id = @p
+        ${unrated}
+      ) x
+      JOIN competitions c ON c.id = x.competition_id
       GROUP BY c.id, c.name, c.type, c.unixTimestamp, c.year, c.month, c.day
       ORDER BY c.unixTimestamp DESC, c.id DESC
-      LIMIT ? OFFSET ?
+      LIMIT @limit OFFSET @offset
     `);
-    
-    return stmt.all(playerId, limit, offset);
+
+    return stmt.all({ p: playerId, limit, offset });
   }
 
 
@@ -190,8 +227,11 @@ export class KickerEloDatabase {
       WHERE pm.player_id = ? AND c.id = ?
       ORDER BY m.position ASC
     `);
-    
-    return stmt.all(playerId, competitionId);
+
+    const rated = stmt.all(playerId, competitionId) as any[];
+    const unrated = this.getPlayerUnratedMatches(playerId, competitionId);
+    if (unrated.length === 0) return rated;
+    return [...rated, ...unrated].sort((a, b) => a.position - b.position);
   }
 
   getPlayerEloHistory(playerId: number): any[] {

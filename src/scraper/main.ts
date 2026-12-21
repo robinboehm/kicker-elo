@@ -64,12 +64,21 @@ function store(db: ScraperDatabase, tfvbId: number, type: CompetitionType, c: Sc
   return db.transaction(() => {
     for (const p of c.players) db.addPlayer(p.id, p.firstName, p.lastName);
     const existing = db.getCompetition(tfvbId, type);
+    const unrated = c.unrated ?? [];
+    if (!existing && c.matches.length === 0 && unrated.length === 0) {
+      // nothing to store yet (C++ created the empty competition anyway)
+      db.addCompetition(tfvbId, type, c.name, c.dateTime);
+      return 0;
+    }
+    const competitionId = existing?.id ?? db.addCompetition(tfvbId, type, c.name, c.dateTime);
+    if (c.unrated && db.setUnratedMatches(competitionId, unrated)) {
+      console.log(`  ${tfvbId}: ${unrated.length} games without rating (player without profile)`);
+    }
     if (existing && existing.matches.length > 0) {
       if (!replace || c.matches.length === 0 || sameMatches(existing.matches, c.matches)) return 0;
       console.log(`  ${tfvbId}: matches changed online (${existing.matches.length} -> ${c.matches.length}), replacing`);
       db.deleteMatches(existing.id);
     }
-    const competitionId = existing?.id ?? db.addCompetition(tfvbId, type, c.name, c.dateTime);
     for (const m of c.matches) {
       const [a, b, x, y] = m.playerIds;
       if (m.playerIds.length === 2) db.addSingleMatch(competitionId, m.position, m.score1, m.score2, a, b);
@@ -91,6 +100,7 @@ async function main() {
     .option('--ktournament <k>', 'k-factor for tournament games (mini-challengers count half)', '24')
     .option('--delay <ms>', 'pause between HTTP requests', '500')
     .option('--refresh-days <days>', 're-scrape stored competitions of the last N days and replace changed matches', '0')
+    .option('--backfill-unrated', 'also read all stored tournaments of the given seasons, but only to store games without rating (rated matches stay untouched)')
     .option('-r, --recompute', 'force recomputation of ELO')
     .parse();
 
@@ -108,13 +118,21 @@ async function main() {
   let changed = false;
   let failures = 0;
   const refreshDays = parseInt(opts.refreshDays, 10) || 0;
-  const cutoff = new Date(Date.now() - refreshDays * 86400_000);
-  const refreshFrom = refreshDays > 0 ? cutoff.getFullYear() * 10000 + (cutoff.getMonth() + 1) * 100 + cutoff.getDate() : Infinity;
-  /** true if a stored competition should be scraped (again) */
-  const wanted = (tfvbId: number, type: CompetitionType) => {
+  const dayKey = (days: number) => {
+    if (!(days > 0)) return Infinity;
+    const d = new Date(Date.now() - days * 86400_000);
+    return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  };
+  const refreshFrom = dayKey(refreshDays);
+  const backfill = !!opts.backfillUnrated;
+  /** true if the rated matches of a stored competition may be replaced from a fresh scrape */
+  const refreshable = (tfvbId: number, type: CompetitionType) => {
     const c = db.getCompetition(tfvbId, type);
     return !c || c.matches.length === 0 || c.dateKey >= refreshFrom;
   };
+  /** true if a competition should be scraped (again) */
+  const wanted = (tfvbId: number, type: CompetitionType) =>
+    refreshable(tfvbId, type) || (backfill && type === CompetitionType.Tournament);
 
   try {
     // ---- league games
@@ -178,7 +196,7 @@ async function main() {
               continue;
             }
             scraped.warnings.forEach(w => console.warn(`Tournament ${t.tfvbId}: ${w}`));
-            const n = store(db, t.tfvbId, CompetitionType.Tournament, scraped, true);
+            const n = store(db, t.tfvbId, CompetitionType.Tournament, scraped, refreshable(t.tfvbId, CompetitionType.Tournament));
             if (n > 0) console.log(`Tournament ${t.tfvbId} ${scraped.name}: ${n} matches`);
             if (n > 0) changed = true;
           }

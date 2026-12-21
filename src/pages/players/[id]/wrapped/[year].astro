@@ -33,7 +33,8 @@ const signed = (v: number) => (v > 0 ? `+${n(v)}` : v < 0 ? `−${n(-v)}` : '±0
 const winRate = (x: YearSummary) => (x.games ? Math.round((x.wins / x.games) * 100) : 0);
 const resultText = (m: WrappedMatch) => {
   const word = m.result === 'W' ? 'Sieg' : m.result === 'L' ? 'Niederlage' : 'Unentschieden';
-  return m.score ? `${m.score[0]}:${m.score[1]} · ${word}` : word;
+  const text = m.score ? `${m.score[0]}:${m.score[1]} · ${word}` : word;
+  return m.rated ? text : `${text} (ohne ELO-Wertung)`;
 };
 const topLine = (t: TopStat) => (t.topPercent != null ? `Top ${t.topPercent} %` : null);
 
@@ -141,8 +142,8 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
               {!sameDay && <p class="card-date">{date(f.m!.date)}</p>}
               <p class="card-c">{f.m!.competition}</p>
               <p class="card-p">
-                {f.m!.partner && (<>mit <a href={`/players/${f.m!.partner.id}/`}>{f.m!.partner.name}</a> </>)}
-                gegen {f.m!.opponents.map((o, i) => (<>{i > 0 && ' & '}<a href={`/players/${o.id}/`}>{o.name}</a></>))}
+                {f.m!.partner && (<>mit {f.m!.partner.id > 0 ? <a href={`/players/${f.m!.partner.id}/`}>{f.m!.partner.name}</a> : <span>{f.m!.partner.name}</span>} </>)}
+                gegen {f.m!.opponents.map((o, i) => (<>{i > 0 && ' & '}{o.id > 0 ? <a href={`/players/${o.id}/`}>{o.name}</a> : <span>{o.name}</span>}</>))}
               </p>
               <p class={`card-r r${f.m!.result}`}>{resultText(f.m!)}</p>
             </div>
@@ -158,7 +159,7 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
           {mostCards(s).filter((c) => c.p).map((c) => (
             <div class="card">
               <p class="card-t"><span class="emo">{c.emoji}</span> {c.label}</p>
-              <p class="card-name"><a href={`/players/${c.p!.id}/`}>{c.p!.name}</a></p>
+              <p class="card-name">{c.p!.id > 0 ? <a href={`/players/${c.p!.id}/`}>{c.p!.name}</a> : <span>{c.p!.name}</span>}</p>
               <p class="card-p">{c.detail(c.p!)}</p>
             </div>
           ))}
@@ -198,8 +199,8 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
               <p class="card-date">{date(tm.first.game.date)}</p>
               <p class="card-c">{tm.first.game.competition}</p>
               <p class="card-p">
-                {tm.first.game.partner && (<>mit <a href={`/players/${tm.first.game.partner.id}/`}>{tm.first.game.partner.name}</a> </>)}
-                gegen {tm.first.game.opponents.map((o, i) => (<>{i > 0 && ' & '}<a href={`/players/${o.id}/`}>{o.name}</a></>))}
+                {tm.first.game.partner && (<>mit {tm.first.game.partner.id > 0 ? <a href={`/players/${tm.first.game.partner.id}/`}>{tm.first.game.partner.name}</a> : <span>{tm.first.game.partner.name}</span>} </>)}
+                gegen {tm.first.game.opponents.map((o, i) => (<>{i > 0 && ' & '}{o.id > 0 ? <a href={`/players/${o.id}/`}>{o.name}</a> : <span>{o.name}</span>}</>))}
               </p>
               <p class={`card-r r${tm.first.game.result}`}>{resultText(tm.first.game)}</p>
             </div>
@@ -208,7 +209,7 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
             {mostCards(tm).filter((c) => c.p).map((c) => (
               <div class="card">
                 <p class="card-t"><span class="emo">{c.emoji}</span> {c.label}</p>
-                <p class="card-name"><a href={`/players/${c.p!.id}/`}>{c.p!.name}</a></p>
+                <p class="card-name">{c.p!.id > 0 ? <a href={`/players/${c.p!.id}/`}>{c.p!.name}</a> : <span>{c.p!.name}</span>}</p>
                 <p class="card-p">{c.detail(c.p!)}</p>
               </div>
             ))}

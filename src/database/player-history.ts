@@ -5,12 +5,13 @@ import type { KickerEloDatabase } from './sqlite';
  * and loaded on demand by the player page.
  *
  * groups: [competition, isoDate, totalChange, matches][]
- * match:  [type, ownScore, oppScore, partnerId, opponentIds, ratingBefore, change]
- * names:  playerId -> display name
+ * match:  [type, ownScore, oppScore, partnerId, opponentIds, ratingBefore, change, unrated?]
+ * names:  playerId -> display name; negative ids = players without tfvb.de profile (no link)
+ * unrated: 1 = game with a player without profile, shown but not counted for ELO
  */
 export interface PlayerHistory {
   names: Record<number, string>;
-  groups: [string, string, number, [number, number, number, number | null, number[], number | null, number | null][]][];
+  groups: [string, string, number, ([number, number, number, number | null, number[], number | null, number | null] | [number, number, number, number | null, number[], null, null, 1])[]][];
 }
 
 export function buildPlayerHistory(db: KickerEloDatabase, playerId: number, offset = 0): PlayerHistory {
@@ -18,8 +19,17 @@ export function buildPlayerHistory(db: KickerEloDatabase, playerId: number, offs
   for (const e of db.getPlayerEloHistory(playerId)) elo.set(e.played_match_id, e);
 
   const names: Record<number, string> = {};
+  const unknown = new Map<string, number>();
   const name = (id: number | null, first?: string, last?: string) => {
-    if (id != null && !(id in names)) names[id] = `${first ?? ''} ${last ?? ''}`.trim();
+    const full = `${first ?? ''} ${last ?? ''}`.trim();
+    if (id === 0) {
+      // player without profile: pseudo id per name, rendered without link
+      let pseudo = unknown.get(full);
+      if (pseudo === undefined) unknown.set(full, (pseudo = -(unknown.size + 1)));
+      names[pseudo] = full;
+      return pseudo;
+    }
+    if (id != null && !(id in names)) names[id] = full;
     return id;
   };
 
@@ -29,20 +39,24 @@ export function buildPlayerHistory(db: KickerEloDatabase, playerId: number, offs
     let total = 0;
     for (const m of db.getPlayerMatchesByTournament(playerId, t.competition_id)) {
       const team1 = m.p1 === playerId || m.p11 === playerId;
-      name(m.p1, m.p1_firstName, m.p1_lastName);
-      name(m.p2, m.p2_firstName, m.p2_lastName);
-      name(m.p11, m.p11_firstName, m.p11_lastName);
-      name(m.p22, m.p22_firstName, m.p22_lastName);
+      const p1 = name(m.p1, m.p1_firstName, m.p1_lastName);
+      const p2 = name(m.p2, m.p2_firstName, m.p2_lastName);
+      const p11 = m.type === 1 ? null : name(m.p11, m.p11_firstName, m.p11_lastName);
+      const p22 = m.type === 1 ? null : name(m.p22, m.p22_firstName, m.p22_lastName);
       let partner: number | null = null;
       let opponents: number[];
       if (m.type === 1) {
-        opponents = [team1 ? m.p2 : m.p1];
+        opponents = [team1 ? p2! : p1!];
       } else if (team1) {
-        partner = m.p1 === playerId ? m.p11 : m.p1;
-        opponents = [m.p2, m.p22];
+        partner = m.p1 === playerId ? p11 : p1;
+        opponents = [p2!, p22!];
       } else {
-        partner = m.p2 === playerId ? m.p22 : m.p2;
-        opponents = [m.p1, m.p11];
+        partner = m.p2 === playerId ? p22 : p2;
+        opponents = [p1!, p11!];
+      }
+      if (m.unrated) {
+        matches.push([m.type, team1 ? m.score1 : m.score2, team1 ? m.score2 : m.score1, partner, opponents, null, null, 1]);
+        continue;
       }
       const e = elo.get(m.played_match_id);
       total += e?.combined_change ?? 0;

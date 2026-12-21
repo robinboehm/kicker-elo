@@ -45,6 +45,14 @@ const SCHEMA = [
     partner_wins smallint NOT NULL, partner_draws smallint NOT NULL, partner_losses smallint NOT NULL,
     combined_delta smallint NOT NULL, double_delta smallint NOT NULL, single_delta smallint NOT NULL,
     partner_combined_delta smallint NOT NULL, partner_double_delta smallint NOT NULL)`,
+  // Not in the C++ schema: tournament games with a player without tfvb.de
+  // profile. Display only, never part of the ELO computation.
+  `CREATE TABLE IF NOT EXISTS unrated_matches (
+    competition_id integer NOT NULL, position real NOT NULL, type integer,
+    score1 integer, score2 integer, p1 integer NOT NULL, p2 integer NOT NULL,
+    p11 integer NOT NULL, p22 integer NOT NULL,
+    n1 text NOT NULL, n2 text NOT NULL, n11 text, n22 text)`,
+  'CREATE INDEX IF NOT EXISTS unrated_competition_index ON unrated_matches(competition_id)',
   'CREATE INDEX IF NOT EXISTS played_matches_player_index ON played_matches(player_id)',
   'CREATE INDEX IF NOT EXISTS played_matches_match_index ON played_matches(match_id)',
   'CREATE INDEX IF NOT EXISTS elo_combined_match_index ON elo_combined(played_match_id)',
@@ -152,7 +160,14 @@ export class ScraperDatabase {
   }
 
   addPlayer(id: number, firstName: string, lastName: string) {
-    this.db.prepare('INSERT OR IGNORE INTO players (id, firstName, lastName) VALUES (?, ?, ?)').run(id, firstName, lastName);
+    // tfvb.de always shows the current name (e.g. after a name change), so keep the newest.
+    this.db
+      .prepare(
+        `INSERT INTO players (id, firstName, lastName) VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET firstName = excluded.firstName, lastName = excluded.lastName
+         WHERE firstName IS NOT excluded.firstName OR lastName IS NOT excluded.lastName`
+      )
+      .run(id, firstName, lastName);
   }
 
   private nextMatchId(): number {
@@ -171,6 +186,36 @@ export class ScraperDatabase {
     this.db
       .prepare('INSERT INTO matches (id, competition_id, position, type, score1, score2, p1, p2, p11, p22) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(this.nextMatchId(), competitionId, position, MatchType.Double, score1, score2, p1a, p2a, p1b, p2b);
+  }
+
+  /** Replaces the unrated (display only) games of a competition. Returns true if something changed. */
+  setUnratedMatches(
+    competitionId: number,
+    list: { position: number; score1: number; score2: number; playerIds: number[]; names: string[] }[]
+  ): boolean {
+    const key = (r: any) => JSON.stringify([r.position, r.score1, r.score2, r.p1, r.p2, r.p11, r.p22, r.n1, r.n2, r.n11, r.n22]);
+    const rows = list.map(m => {
+      const single = m.playerIds.length === 2;
+      const [a, b, x, y] = m.playerIds;
+      const [na, nb, nx, ny] = m.names;
+      return single
+        ? { position: m.position, score1: m.score1, score2: m.score2, p1: a, p2: b, p11: 0, p22: 0, n1: na, n2: nb, n11: null, n22: null }
+        : { position: m.position, score1: m.score1, score2: m.score2, p1: a, p2: x, p11: b, p22: y, n1: na, n2: nx, n11: nb, n22: ny };
+    });
+    const stored = this.db
+      .prepare('SELECT position, score1, score2, p1, p2, p11, p22, n1, n2, n11, n22 FROM unrated_matches WHERE competition_id = ? ORDER BY position')
+      .all(competitionId);
+    if (stored.length === rows.length && stored.every((r, i) => key(r) === key(rows[i]))) return false;
+    this.db.prepare('DELETE FROM unrated_matches WHERE competition_id = ?').run(competitionId);
+    const ins = this.db.prepare(
+      `INSERT INTO unrated_matches (competition_id, position, type, score1, score2, p1, p2, p11, p22, n1, n2, n11, n22)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const r of rows) {
+      ins.run(competitionId, r.position, r.n11 == null ? MatchType.Single : MatchType.Double, r.score1, r.score2,
+        r.p1, r.p2, r.p11, r.p22, r.n1, r.n2, r.n11, r.n22);
+    }
+    return true;
   }
 
   /** Runs `fn` in one transaction (used to store one scraped game atomically). */

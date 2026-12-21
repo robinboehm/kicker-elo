@@ -31,9 +31,12 @@ export interface WrappedMatch {
   result: Result;
   partner: PersonRef | null;
   opponents: PersonRef[];
+  /** false: a player without tfvb.de profile took part, so the game does not count for ELO */
+  rated: boolean;
 }
 
 export interface PersonRef {
+  /** negative: player without tfvb.de profile (no player page) */
   id: number;
   name: string;
 }
@@ -91,7 +94,9 @@ export interface Wrapped {
 }
 
 interface Row {
+  /** played_matches.id; negative for games without rating */
   pmid: number;
+  position: number;
   pid: number;
   mtype: number;
   score1: number;
@@ -109,6 +114,10 @@ interface Row {
   rating: number | null;
   change: number | null;
 }
+
+/** Sort key of the ELO computation: date, competition, position. */
+const order = (a: Row, b: Row) =>
+  a.year - b.year || a.month - b.month || a.day - b.day || a.cid - b.cid || a.position - b.position || a.pmid - b.pmid;
 
 const TOURNAMENT = 3;
 
@@ -149,6 +158,8 @@ interface Counter {
  */
 export class WrappedData {
   private names = new Map<number, { firstName: string; lastName: string }>();
+  /** Players without tfvb.de profile get negative pseudo ids per name */
+  private unknownIds = new Map<string, number>();
   private currentElo = new Map<number, number>();
   /** year -> player -> rows (in ELO order) */
   private years = new Map<number, Map<number, Row[]>>();
@@ -180,13 +191,31 @@ export class WrappedData {
         m.set(g.year, g.n);
       }
 
+      const hasUnrated = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'unrated_matches'")
+        .get();
+      const unratedFor = (pids: number[]) => pids.filter((id) => id > 0);
+      if (hasUnrated) {
+        for (const u of db
+          .prepare(
+            `SELECT u.p1, u.p2, u.p11, u.p22, c.year FROM unrated_matches u JOIN competitions c ON c.id = u.competition_id`
+          )
+          .all() as any[]) {
+          for (const pid of unratedFor([u.p1, u.p2, u.p11, u.p22])) {
+            let m = this.gamesPerYear.get(pid);
+            if (!m) this.gamesPerYear.set(pid, (m = new Map()));
+            m.set(u.year, (m.get(u.year) ?? 0) + 1);
+          }
+        }
+      }
+
       const needed = new Set<number>();
       for (const y of wrappedYears) {
         needed.add(y);
         needed.add(y - TIME_MACHINE_YEARS);
       }
       const stmt = db.prepare(
-        `SELECT pm.id pmid, pm.player_id pid,
+        `SELECT pm.id pmid, pm.player_id pid, m.position,
                 m.type mtype, m.score1, m.score2, m.p1, m.p2, m.p11, m.p22,
                 c.type ctype, c.name, c.id cid, c.year, c.month, c.day,
                 ec.rating, ec.change
@@ -197,18 +226,48 @@ export class WrappedData {
          WHERE c.year = ?
          ORDER BY pm.id`
       );
+      const unratedStmt = hasUnrated
+        ? db.prepare(
+            `SELECT u.rowid, u.position, u.type mtype, u.score1, u.score2, u.p1, u.p2, u.p11, u.p22,
+                    u.n1, u.n2, u.n11, u.n22,
+                    c.type ctype, c.name, c.id cid, c.year, c.month, c.day
+             FROM unrated_matches u JOIN competitions c ON c.id = u.competition_id
+             WHERE c.year = ?`
+          )
+        : null;
       for (const y of needed) {
         const byPlayer = new Map<number, Row[]>();
-        for (const r of stmt.all(y) as Row[]) {
+        const add = (r: Row) => {
           let list = byPlayer.get(r.pid);
           if (!list) byPlayer.set(r.pid, (list = []));
           list.push(r);
+        };
+        for (const r of stmt.all(y) as Row[]) add(r);
+        for (const u of (unratedStmt?.all(y) ?? []) as any[]) {
+          // unknown players (id 0) get a pseudo id per name
+          const id = (pid: number, name: string | null) => (pid > 0 ? pid : name ? this.unknown(name) : 0);
+          const ids = { p1: id(u.p1, u.n1), p2: id(u.p2, u.n2), p11: id(u.p11, u.n11), p22: id(u.p22, u.n22) };
+          for (const pid of unratedFor([u.p1, u.p2, u.p11, u.p22])) {
+            add({ ...u, ...ids, pid, pmid: -u.rowid, rating: null, change: null });
+          }
         }
+        for (const list of byPlayer.values()) list.sort(order);
         this.years.set(y, byPlayer);
       }
     } finally {
       db.close();
     }
+  }
+
+  private unknown(name: string): number {
+    let id = this.unknownIds.get(name);
+    if (id === undefined) {
+      id = -(this.unknownIds.size + 1);
+      this.unknownIds.set(name, id);
+      const i = name.lastIndexOf(' ');
+      this.names.set(id, { firstName: i < 0 ? '' : name.slice(0, i), lastName: i < 0 ? name : name.slice(i + 1) });
+    }
+    return id;
   }
 
   /** Player ids with at least one game in the year, sorted by id. */
@@ -253,12 +312,13 @@ export class WrappedData {
       double,
       score: tournament ? null : [own, opp],
       result: own > opp ? 'W' : own < opp ? 'L' : 'D',
-      partner: partner != null && partner > 0 ? this.ref(partner) : null,
-      opponents: opponents.filter((id) => id > 0).map((id) => this.ref(id)),
+      partner: partner != null && partner !== 0 ? this.ref(partner) : null,
+      rated: r.pmid > 0,
+      opponents: opponents.filter((id) => id !== 0).map((id) => this.ref(id)),
     };
   }
 
-  /** Combined ELO after the last game of the year for everyone active in it. */
+  /** Combined ELO after the last rated game of the year for everyone active in it. */
   private yearEndElo(year: number): Map<number, number> {
     let result = this.yearEnd.get(year);
     if (result) return result;

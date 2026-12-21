@@ -46,12 +46,36 @@ export interface ScrapedMatch {
   playerIds: number[];
 }
 
+/**
+ * A tournament game with at least one player who has no profile (no
+ * spieler_details link, so no id) on tfvb.de. The C++ scraper dropped these
+ * games; they are kept for display only and never count for ELO.
+ */
+export interface UnratedMatch {
+  /** Sorts between the rated matches: k - 0.5 = just before rated match k */
+  position: number;
+  score1: number;
+  score2: number;
+  /** Same layout as playerIds; 0 = player without profile */
+  playerIds: number[];
+  /** Display names ("First Last") in the same order */
+  names: string[];
+}
+
 export interface ScrapedCompetition {
   name: string;
   dateTime: LocalDateTime;
   players: ScrapedPlayer[];
   matches: ScrapedMatch[];
+  /** Only tournaments fill this */
+  unrated?: UnratedMatch[];
   warnings: string[];
+}
+
+/** "Last, First" -> "First Last" */
+export function displayName(tfvbName: string): string {
+  const parts = split(tfvbName.trim(), ', ');
+  return parts.length === 2 ? `${parts[1]} ${parts[0]}` : tfvbName.trim();
 }
 
 export enum TournamentSource {
@@ -271,6 +295,7 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
   }
 
   const matches: ScrapedMatch[] = [];
+  const unrated: UnratedMatch[] = [];
   const rows = collectElements(rootElem, e => e.name === 'tr' && attr(e, 'class').startsWith('sectiontableentry'));
   let pos = 0;
   for (let i = rows.length - 1; i >= 0; --i) {
@@ -281,7 +306,14 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
     if (names1.length !== names2.length) continue;
 
     const ids = [...names1, ...names2].map(n => nameToId.get(n.trim()) ?? 0);
-    if (ids.some(id => id <= 0)) continue;
+    if (ids.some(id => id <= 0)) {
+      // Skipped for ELO like in C++; kept for display if someone with a profile played.
+      const names = [...names1, ...names2].map(displayName);
+      if ((ids.length === 2 || ids.length === 4) && ids.some(id => id > 0) && names.every(n => n)) {
+        unrated.push({ position: pos - 0.5, score1: 1, score2: 0, playerIds: ids.map(id => Math.max(0, id)), names });
+      }
+      continue;
+    }
 
     // C++: 2 names -> single, anything else -> double with the first 4 ids
     const playerIds = ids.length === 2 ? ids : ids.slice(0, 4);
@@ -289,5 +321,5 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
     matches.push({ position: pos++, score1: 1, score2: 0, playerIds });
   }
 
-  return { ...header, players, matches, warnings };
+  return { ...header, players, matches, unrated, warnings };
 }

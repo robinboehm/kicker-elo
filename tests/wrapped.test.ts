@@ -40,6 +40,18 @@ function fixture(): string {
   return path;
 }
 
+/** The fixture plus an earlier tournament where Ada played against two players without profile. */
+function fixtureWithUnrated(): string {
+  const path = fixture();
+  const db = new ScraperDatabase(path, 18, 24);
+  const open = db.addCompetition(5, CompetitionType.Tournament, 'Neujahr: Offenes Doppel', day(2026, 1, 3));
+  db.setUnratedMatches(open, [
+    { position: -0.5, score1: 1, score2: 0, playerIds: [1, 4, 0, 0], names: ['Ada A', 'Dan D', 'Nils N', 'Paul P'] },
+  ]);
+  db.close();
+  return path;
+}
+
 test('topPercent and rankOf', () => {
   assert.equal(rankOf(10, [10, 10, 5]), 1, 'ties share the best rank');
   assert.equal(rankOf(5, [10, 10, 5]), 3);
@@ -91,4 +103,23 @@ test('wrapped: time machine only with games ten years earlier', () => {
   assert.ok(ada.timeMachine?.rank === 1 || ada.timeMachine?.rank === 2);
   assert.equal(data.build(3, 2026)!.timeMachine, null);
   assert.equal(data.build(1, 2025), null, 'no page without games in the year');
+});
+
+test('wrapped: games with players without profile count as games, not for ELO', () => {
+  const data = new WrappedData(fixtureWithUnrated(), [2026]);
+  const s = data.build(1, 2026)!.summary;
+  assert.equal(s.games, 6);
+  assert.equal(s.wins, 4);
+  const first = s.first.game!;
+  assert.equal(first.date, '2026-01-03');
+  assert.equal(first.rated, false);
+  assert.deepEqual(first.opponents.map((o) => o.name), ['Nils N', 'Paul P']);
+  assert.ok(first.opponents.every((o) => o.id < 0), 'no player page for players without profile');
+  assert.deepEqual(s.first.win, first);
+  assert.equal(s.most.partner?.name, 'Dan D');
+  assert.equal(s.most.partner?.count, 4);
+  // ELO at the end of the year only comes from rated games
+  const rated = new WrappedData(fixture(), [2026]).build(1, 2026)!.summary;
+  assert.equal(s.eloEnd, rated.eloEnd);
+  assert.equal(s.eloStart, rated.eloStart);
 });
