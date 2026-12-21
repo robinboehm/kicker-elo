@@ -14,7 +14,7 @@ const periodStats: Record<string, { players: number; matches: number; competitio
   '3': db.getStatsSince(yearsAgo(3)),
   alle: stats,
 };
-const shown = periodStats['2'];
+const shown = periodStats['1'];
 const extendedRanking = db.getRanking('combined')
   .filter(entry => entry.matchCount > 0)
   .map(entry => ({
@@ -25,8 +25,8 @@ const extendedRanking = db.getRanking('combined')
   }));
 db.close();
 
-// Standard: nur wer in den letzten 2 Jahren ein gewertetes Spiel hatte (umschaltbar)
-const DEFAULT_ACTIVE_YEARS = 2;
+// Standard: nur wer in den letzten 12 Monaten ein gewertetes Spiel hatte (umschaltbar)
+const DEFAULT_ACTIVE_YEARS = 1;
 const activeSince = (years: number) => Math.floor(Date.now() / 1000) - Math.round(years * 365.25 * 86400);
 // Platz = 1 + Anzahl mit höherer Gesamt-ELO: Gleichstand teilt sich den Platz (wie im Wrapped)
 const withRanks = <T extends { combinedRating: number }>(list: T[]) =>
@@ -99,7 +99,7 @@ const initialRanking = withRanks(
       </div>
     </div>
 
-    <p class="-mt-2 sm:-mt-4 text-xs text-gray-500">Zahlen in den Kacheln: <span id="period-label">letzte 2 Jahre</span> (Auswahl über der Rangliste)</p>
+    <p class="-mt-2 sm:-mt-4 text-xs text-gray-500">Zahlen in den Kacheln: <span id="period-label">letzte 12 Monate</span> (Auswahl über der Rangliste)</p>
 
     <!-- Rankings Table -->
     <div class="bg-white shadow rounded-lg overflow-hidden">
@@ -108,8 +108,8 @@ const initialRanking = withRanks(
           <h2 class="text-lg font-medium text-gray-900">Rangliste</h2>
           <div class="flex items-center gap-2 sm:gap-4">
             <select id="active" aria-label="Aktiv" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
-              <option value="1">Aktiv: 1 Jahr</option>
-              <option value="2" selected>Aktiv: 2 Jahre</option>
+              <option value="1" selected>Aktiv: 1 Jahr</option>
+              <option value="2">Aktiv: 2 Jahre</option>
               <option value="3">Aktiv: 3 Jahre</option>
               <option value="alle">Alle</option>
             </select>
@@ -187,7 +187,7 @@ const initialRanking = withRanks(
         </table>
       </div>
       <div class="px-4 py-3 sm:px-6 sm:py-4 border-t border-gray-200 text-center">
-        <p id="activeNote" class="text-xs text-gray-500 mb-1">Gezeigt: {initialRanking.length.toLocaleString('de')} Spieler:innen mit gewertetem Spiel in den letzten 2 Jahren.</p>
+        <p id="activeNote" class="text-xs text-gray-500 mb-1">Gezeigt: {initialRanking.length.toLocaleString('de')} Spieler:innen mit gewertetem Spiel in den letzten 12 Monaten.</p>
         <button id="showMore" type="button" class="w-full sm:w-auto py-2 text-sm font-medium text-blue-600 hover:text-blue-800">Weitere anzeigen</button>
       </div>
     </div>
@@ -345,7 +345,7 @@ const initialRanking = withRanks(
           updateNote(currentData.length);
           shownPages = 1;
           const url = new URL(location.href);
-          if (activeSelect.value === '2') url.searchParams.delete('aktiv');
+          if (activeSelect.value === '1') url.searchParams.delete('aktiv');
           else url.searchParams.set('aktiv', activeSelect.value);
           history.replaceState(null, '', url);
           renderTable(sortData(currentSort));
