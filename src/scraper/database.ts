@@ -53,6 +53,11 @@ const SCHEMA = [
     p11 integer NOT NULL, p22 integer NOT NULL,
     n1 text NOT NULL, n2 text NOT NULL, n11 text, n22 text)`,
   'CREATE INDEX IF NOT EXISTS unrated_competition_index ON unrated_matches(competition_id)',
+  // Not in the C++ schema: final standings of tournament disciplines (display only).
+  `CREATE TABLE IF NOT EXISTS placements (
+    competition_id integer NOT NULL, place integer NOT NULL, player_id integer NOT NULL,
+    primary key (competition_id, player_id))`,
+  'CREATE INDEX IF NOT EXISTS placements_player_index ON placements(player_id)',
   'CREATE INDEX IF NOT EXISTS played_matches_player_index ON played_matches(player_id)',
   'CREATE INDEX IF NOT EXISTS played_matches_match_index ON played_matches(match_id)',
   'CREATE INDEX IF NOT EXISTS elo_combined_match_index ON elo_combined(played_match_id)',
@@ -227,6 +232,27 @@ export class ScraperDatabase {
       ins.run(competitionId, r.position, r.n11 == null ? MatchType.Single : MatchType.Double, r.score1, r.score2,
         r.p1, r.p2, r.p11, r.p22, r.n1, r.n2, r.n11, r.n22);
     }
+    return true;
+  }
+
+  /** Replaces the final standings of a competition. Returns true if something changed. */
+  setPlacements(competitionId: number, list: { place: number; playerIds: number[] }[]): boolean {
+    const seen = new Set<number>();
+    const rows: [number, number][] = [];
+    for (const p of list) for (const id of p.playerIds) {
+      if (seen.has(id)) continue; // a player listed twice keeps the better place
+      seen.add(id);
+      rows.push([p.place, id]);
+    }
+    rows.sort((a, b) => a[1] - b[1]);
+    const stored = this.db
+      .prepare('SELECT place, player_id FROM placements WHERE competition_id = ? ORDER BY player_id')
+      .raw()
+      .all(competitionId) as [number, number][];
+    if (stored.length === rows.length && stored.every((r, i) => r[0] === rows[i][0] && r[1] === rows[i][1])) return false;
+    this.db.prepare('DELETE FROM placements WHERE competition_id = ?').run(competitionId);
+    const ins = this.db.prepare('INSERT INTO placements (competition_id, place, player_id) VALUES (?, ?, ?)');
+    for (const [place, id] of rows) ins.run(competitionId, place, id);
     return true;
   }
 

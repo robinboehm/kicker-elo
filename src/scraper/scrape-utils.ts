@@ -51,6 +51,38 @@ export interface ScrapedMatch {
  * spieler_details link, so no id) on tfvb.de. The C++ scraper dropped these
  * games; they are kept for display only and never count for ELO.
  */
+/** One line of a discipline's final standings; ids of players without profile are left out. */
+export interface Placement {
+  place: number;
+  playerIds: number[];
+}
+
+/**
+ * The "Endplatzierungen" table: the first table whose header starts with
+ * "Platz" (later ones are group tables of the preliminary round).
+ */
+export function scrapePlacements(rootElem: Element): Placement[] {
+  const isPlaceTable = (t: Element) => {
+    const th = getFirstElement(t, byTag('th'));
+    return !!th && collectTexts(th).join('').trim() === 'Platz';
+  };
+  const table = getFirstElement(rootElem, e => e.name === 'table' && isPlaceTable(e));
+  if (!table) return [];
+  const out: Placement[] = [];
+  const rows = collectElements(table, e => e.name === 'tr' && attr(e, 'class').startsWith('sectiontableentry'));
+  for (const row of rows) {
+    const cells = collectElements(row, byTag('td'));
+    if (cells.length < 2) continue;
+    const place = qtToInt(collectTexts(cells[0]).join('').replace('.', ''));
+    if (place == null || place <= 0) continue;
+    const ids = collectElements(cells[1], e => e.name === 'a' && attr(e, 'href').includes('task=spieler_details'), true)
+      .map(a => lastIdParam(attr(a, 'href')))
+      .filter(id => id > 0);
+    if (ids.length) out.push({ place, playerIds: [...new Set(ids)] });
+  }
+  return out;
+}
+
 export interface UnratedMatch {
   /** Sorts between the rated matches: k - 0.5 = just before rated match k */
   position: number;
@@ -69,6 +101,8 @@ export interface ScrapedCompetition {
   matches: ScrapedMatch[];
   /** Only tournaments fill this */
   unrated?: UnratedMatch[];
+  /** Final standings ("Endplatzierungen"), only tournaments fill this */
+  placements?: Placement[];
   warnings: string[];
 }
 
@@ -321,5 +355,6 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
     matches.push({ position: pos++, score1: 1, score2: 0, playerIds });
   }
 
-  return { ...header, players, matches, unrated, warnings };
+  const placements = scrapePlacements(rootElem);
+  return { ...header, players, matches, unrated, placements, warnings };
 }

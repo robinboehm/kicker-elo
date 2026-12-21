@@ -19,7 +19,7 @@ on:
         description: 'Tournament season ids (space separated, see tfvb.de/index.php/turniere)'
         default: '23 24'
       backfill_unrated:
-        description: 'Read all stored tournaments of these seasons again, only to add games with players without profile (no ELO change)'
+        description: 'Read all stored tournaments of these seasons again, only to add games with players without profile and final standings (no ELO change)'
         type: boolean
         default: false
 

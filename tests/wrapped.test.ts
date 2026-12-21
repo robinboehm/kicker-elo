@@ -129,3 +129,31 @@ test('wrapped: games with players without profile count as games, not for ELO', 
   assert.equal(s.eloEnd, rated.eloEnd);
   assert.equal(s.eloStart, rated.eloStart);
 });
+
+test('wrapped: Berlin championship with final standings', () => {
+  const path = fixture();
+  const db = new ScraperDatabase(path, 18, 24);
+  const prelim = db.addCompetition(10, CompetitionType.Tournament, 'Berliner Meisterschaften 2026: Gemeinsame Vorrunde Doppel', day(2026, 11, 28));
+  db.addDoubleMatch(prelim, 0, 1, 0, 1, 4, 2, 3);
+  const final = db.addCompetition(11, CompetitionType.Tournament, 'Berliner Meisterschaften 2026: Herren Doppel', day(2026, 11, 28));
+  db.addDoubleMatch(final, 0, 1, 0, 2, 3, 1, 4);
+  db.addDoubleMatch(final, 1, 1, 0, 1, 4, 2, 5);
+  db.setPlacements(final, [{ place: 1, playerIds: [1, 4] }, { place: 2, playerIds: [2, 5] }, { place: 3, playerIds: [2, 3] }]);
+  db.recompute();
+  db.close();
+
+  const data = new WrappedData(path, [2026]);
+  const bm = data.build(1, 2026)!.bm!;
+  assert.equal(bm.title, 'Berliner Meisterschaften 2026');
+  assert.deepEqual(bm.days, ['2026-11-28']);
+  assert.deepEqual(bm.disciplines.map((d) => [d.name, d.place, d.of, d.partner?.name, d.wins, d.losses]), [
+    ['Gemeinsame Vorrunde Doppel', null, null, 'Dan D', 1, 0],
+    ['Herren Doppel', 1, 3, 'Dan D', 1, 1],
+  ]);
+  assert.deepEqual([bm.games, bm.wins, bm.losses], [3, 2, 1]);
+  assert.ok(bm.eloBefore != null && bm.eloAfter != null);
+  assert.ok(bm.bestWin && bm.bestWin.match.result === 'W');
+  assert.equal(data.build(3, 2026)!.bm!.disciplines.length, 2);
+  assert.equal(data.build(5, 2026)!.bm!.disciplines[0].place, 2);
+  assert.equal(new WrappedData(fixture(), [2026]).build(1, 2026)!.bm, null, 'no championship: no slide');
+});

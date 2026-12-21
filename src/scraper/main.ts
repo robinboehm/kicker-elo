@@ -87,6 +87,9 @@ function store(db: ScraperDatabase, tfvbId: number, type: CompetitionType, c: Sc
     if (c.unrated && db.setUnratedMatches(competitionId, unrated)) {
       console.log(`  ${tfvbId}: ${unrated.length} games without rating (player without profile)`);
     }
+    if (c.placements && db.setPlacements(competitionId, c.placements)) {
+      console.log(`  ${tfvbId}: final standings stored (${c.placements.length} places)`);
+    }
     if (existing && existing.matches.length > 0) {
       if (!replace || c.matches.length === 0 || sameMatches(existing.matches, c.matches)) return 0;
       console.log(`  ${tfvbId}: matches changed online (${existing.matches.length} -> ${c.matches.length}), replacing`);
@@ -113,7 +116,7 @@ async function main() {
     .option('--ktournament <k>', 'k-factor for tournament games (mini-challengers count half)', '24')
     .option('--delay <ms>', 'pause between HTTP requests', '500')
     .option('--refresh-days <days>', 're-scrape stored competitions of the last N days and replace changed matches', '0')
-    .option('--backfill-unrated', 'also read all stored tournaments of the given seasons, but only to store games without rating (rated matches stay untouched)')
+    .option('--backfill-unrated', 'also read all stored tournaments of the given seasons, but only to store games without rating and final standings (rated matches stay untouched)')
     .option('-r, --recompute', 'force recomputation of ELO')
     .option('--names <path>', 'file with fixed player names (privacy requests, renames), applied after scraping')
     .parse();

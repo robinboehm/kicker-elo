@@ -113,6 +113,44 @@ export interface TopStat {
   topPercent: number | null;
 }
 
+export interface BmDiscipline {
+  /** e.g. "Herren Doppel" (competition name without the championship prefix) */
+  name: string;
+  date: string;
+  /** Final place, null if the standings are not known */
+  place: number | null;
+  /** Number of places in the final standings */
+  of: number | null;
+  partner: PersonRef | null;
+  games: number;
+  wins: number;
+  losses: number;
+}
+
+export interface BmBestWin {
+  match: WrappedMatch;
+  /** Average combined ELO of the opponents before the game (rounded) */
+  opponentElo: number;
+}
+
+/** The Berlin championship ("Berliner Meisterschaften <year>") of the wrapped year. */
+export interface BmSummary {
+  title: string;
+  /** ISO dates with games */
+  days: string[];
+  disciplines: BmDiscipline[];
+  games: number;
+  wins: number;
+  losses: number;
+  /** Combined ELO before the first and after the last rated game (rounded) */
+  eloBefore: number | null;
+  eloAfter: number | null;
+  bestWin: BmBestWin | null;
+}
+
+/** Competition names of the Berlin championship: "Berliner Meisterschaften 2026: Herren Doppel" */
+export const BM_NAME = /^Berliner Meisterschaft(?:en)?\s+(\d{4})\s*:\s*(.+)$/;
+
 export interface Wrapped {
   player: { id: number; firstName: string; lastName: string };
   year: number;
@@ -122,6 +160,8 @@ export interface Wrapped {
   improved: Improved;
   /** The same year TIME_MACHINE_YEARS earlier, null if the player had no game then */
   timeMachine: YearSummary | null;
+  /** Berlin championship of the year, null if the player did not play there */
+  bm: BmSummary | null;
 }
 
 interface Row {
@@ -200,6 +240,10 @@ export class WrappedData {
   private ratedPerYear = new Map<number, Map<number, number>>();
   private summaries = new Map<string, YearSummary>();
   private yearEnd = new Map<number, Map<number, number>>();
+  /** competition id -> player id -> final place */
+  private places = new Map<number, Map<number, number>>();
+  /** "cid:position:player" -> combined ELO before the game, Berlin championship only (best win) */
+  private ratingAt = new Map<string, number>();
 
   constructor(dbPath: string, wrappedYears: number[] = WRAPPED_YEARS) {
     const db = new Database(dbPath, { readonly: true });
@@ -245,6 +289,23 @@ export class WrappedData {
         }
       }
 
+      const hasPlacements = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'placements'")
+        .get();
+      if (hasPlacements) {
+        for (const p of db
+          .prepare(
+            `SELECT p.competition_id cid, p.place, p.player_id pid FROM placements p
+             JOIN competitions c ON c.id = p.competition_id
+             WHERE c.year IN (${wrappedYears.map(() => '?').join(',') || 'NULL'})`
+          )
+          .all(...wrappedYears) as any[]) {
+          let m = this.places.get(p.cid);
+          if (!m) this.places.set(p.cid, (m = new Map()));
+          m.set(p.pid, p.place);
+        }
+      }
+
       const needed = new Set<number>();
       for (const y of wrappedYears) {
         needed.add(y);
@@ -278,7 +339,10 @@ export class WrappedData {
           if (!list) byPlayer.set(r.pid, (list = []));
           list.push(r);
         };
-        for (const r of stmt.all(y) as Row[]) add(r);
+        for (const r of stmt.all(y) as Row[]) {
+          add(r);
+          if (r.rating != null && r.name && BM_NAME.test(r.name)) this.ratingAt.set(`${r.cid}:${r.position}:${r.pid}`, r.rating);
+        }
         for (const u of (unratedStmt?.all(y) ?? []) as any[]) {
           // unknown players (id 0) get a pseudo id per name
           const id = (pid: number, name: string | null) => (pid > 0 ? pid : name ? this.unknown(name) : 0);
@@ -527,6 +591,71 @@ export class WrappedData {
     return v;
   }
 
+  /** The player's Berlin championship of the year, or null. */
+  bm(playerId: number, year: number): BmSummary | null {
+    const rows = (this.years.get(year)?.get(playerId) ?? []).filter((r) => {
+      const m = r.name ? BM_NAME.exec(r.name) : null;
+      return !!m && Number(m[1]) === year;
+    });
+    if (rows.length === 0) return null;
+    const title = BM_NAME.exec(rows[0].name!)![0].split(':')[0].trim();
+
+    const disciplines = new Map<number, BmDiscipline & { partners: Map<number, number> }>();
+    let wins = 0, losses = 0;
+    let best: BmBestWin | null = null;
+    for (const r of rows) {
+      const m = this.match(r);
+      let d = disciplines.get(r.cid);
+      if (!d) {
+        const standings = this.places.get(r.cid);
+        disciplines.set(r.cid, (d = {
+          name: BM_NAME.exec(r.name!)![2].trim(),
+          date: m.date,
+          place: standings?.get(playerId) ?? null,
+          of: standings ? Math.max(...standings.values()) : null,
+          partner: null,
+          games: 0,
+          wins: 0,
+          losses: 0,
+          partners: new Map(),
+        }));
+      }
+      d.games++;
+      if (m.result === 'W') { d.wins++; wins++; }
+      if (m.result === 'L') { d.losses++; losses++; }
+      if (m.partner) d.partners.set(m.partner.id, (d.partners.get(m.partner.id) ?? 0) + 1);
+      if (m.result === 'W' && m.rated) {
+        const elos = m.opponents.map((o) => this.ratingAt.get(`${r.cid}:${r.position}:${o.id}`));
+        if (elos.length && elos.every((e) => e != null)) {
+          const avg = Math.round(elos.reduce((a, b) => a! + b!, 0)! / elos.length);
+          if (!best || avg > best.opponentElo) best = { match: m, opponentElo: avg };
+        }
+      }
+    }
+    const list = [...disciplines.values()].map(({ partners, ...d }) => {
+      let partner: number | null = null;
+      for (const [id, n] of partners) if (partner == null || n > partners.get(partner)!) partner = id;
+      return { ...d, partner: partner != null ? this.ref(partner) : null };
+    });
+    // per day: the common preliminary round first, then the final disciplines
+    const prelim = (d: BmDiscipline) => (/vorrunde/i.test(d.name) ? 0 : 1);
+    list.sort((a, b) => a.date.localeCompare(b.date) || prelim(a) - prelim(b) || a.name.localeCompare(b.name, 'de'));
+
+    const rated = rows.filter((r) => r.rating != null);
+    const last = rated[rated.length - 1];
+    return {
+      title,
+      days: [...new Set(list.map((d) => d.date))].sort(),
+      disciplines: list,
+      games: rows.length,
+      wins,
+      losses,
+      eloBefore: rated.length ? Math.round(rated[0].rating!) : null,
+      eloAfter: last ? Math.round(last.rating! + (last.change ?? 0)) : null,
+      bestWin: best,
+    };
+  }
+
   build(playerId: number, year: number): Wrapped | null {
     const summary = this.summary(playerId, year);
     const n = this.names.get(playerId);
@@ -550,6 +679,7 @@ export class WrappedData {
         minGames: MIN_IMPROVED_GAMES,
       },
       timeMachine: this.summary(playerId, year - TIME_MACHINE_YEARS),
+      bm: this.bm(playerId, year),
     };
   }
 }

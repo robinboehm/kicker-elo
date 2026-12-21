@@ -36,6 +36,20 @@ const resultText = (m: WrappedMatch) => {
   const text = m.score ? `${m.score[0]}:${m.score[1]} · ${word}` : word;
   return m.rated ? text : `${text} (ohne ELO-Wertung)`;
 };
+const bm = w.bm;
+const prelim = (name: string) => /vorrunde/i.test(name);
+const medal = (d: { name: string; place: number | null }) =>
+  prelim(d.name) ? '📋' : d.place === 1 ? '🥇' : d.place === 2 ? '🥈' : d.place === 3 ? '🥉' : '🎯';
+const bmFinals = bm?.disciplines.filter((d) => !prelim(d.name) && d.place != null) ?? [];
+const bmBest = bmFinals.reduce<number | null>((b, d) => (b == null || d.place! < b ? d.place! : b), null);
+const bmHeadline =
+  bmBest === 1 ? 'Berliner Meistertitel! 🏆'
+  : bmBest != null && bmBest <= 3 ? 'Ab aufs Treppchen! 🎉'
+  : 'Du warst dabei! 💪';
+const bmDays = bm
+  ? bm.days.map((d) => new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+      .format(new Date(d + 'T00:00:00Z'))).join(' & ')
+  : '';
 const topLine = (t: TopStat) => (t.topPercent != null ? `Top ${t.topPercent} %` : null);
 
 const sameDay =
@@ -173,6 +187,43 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
           ))}
         </div>
       </section>
+
+      <!-- 4b. Berlin championship -->
+      {bm && (
+        <section class="slide c11">
+          <p class="kicker">{bm.title}</p>
+          <h2 class="big">{bmHeadline}</h2>
+          <p class="small">{bmDays}</p>
+          <div class="cards compact">
+            {bm.disciplines.map((d) => (
+              <div class="card disc">
+                <span class="medal">{medal(d)}</span>
+                <div>
+                  <p class="card-t">{d.name.replace(/^Gemeinsame\s+/i, '')}</p>
+                  {d.partner && <p class="card-c">mit {d.partner.id > 0 ? <a href={`/players/${d.partner.id}/`}>{d.partner.name}</a> : d.partner.name}</p>}
+                  <p class="card-p">Bilanz {d.wins}:{d.losses}</p>
+                </div>
+                <p class="place">{d.place != null ? <>Platz {d.place}<span class="of">von {d.of}</span></> : '–'}</p>
+              </div>
+            ))}
+          </div>
+          <div class="grid3">
+            <div class="stat"><span class="v win">{n(bm.wins)}</span><span class="l">Siege</span></div>
+            <div class="stat"><span class="v loss">{n(bm.losses)}</span><span class="l">Niederlagen</span></div>
+            {bm.eloBefore != null && bm.eloAfter != null
+              ? <div class="stat"><span class={`v ${bm.eloAfter >= bm.eloBefore ? 'win' : 'loss'}`}>{signed(bm.eloAfter - bm.eloBefore)}</span><span class="l">ELO ({elo(bm.eloBefore)} → {elo(bm.eloAfter)})</span></div>
+              : <div class="stat"><span class="v">{n(bm.games)}</span><span class="l">Spiele</span></div>}
+          </div>
+          {bm.bestWin && (
+            <div class="card">
+              <p class="card-t"><span class="emo">💎</span> Dein stärkster Sieg</p>
+              <p class="card-name">{bm.bestWin.match.opponents.map((o, i) => <>{i > 0 && ' & '}{o.id > 0 ? <a href={`/players/${o.id}/`}>{o.name}</a> : o.name}</>)}</p>
+              <p class="card-c">{bm.bestWin.match.competition.replace(/^.*?:\s*/, '')}{bm.bestWin.match.partner && <> · mit {bm.bestWin.match.partner.id > 0 ? <a href={`/players/${bm.bestWin.match.partner.id}/`}>{bm.bestWin.match.partner.name}</a> : bm.bestWin.match.partner.name}</>}</p>
+              <p class="card-p">Gegner{bm.bestWin.match.double ? ' im Schnitt' : ''} mit {elo(bm.bestWin.opponentElo)} ELO</p>
+            </div>
+          )}
+        </section>
+      )}
 
       <!-- 5. ELO year: change, best and worst day -->
       {ownGain != null && (
@@ -475,6 +526,11 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
       .c6 { background: linear-gradient(160deg, #6d4c41, #2d1b14); }
       .c7 { background: linear-gradient(160deg, #ffbe0b, #fb5607); }
       .c9 { background: linear-gradient(160deg, #06d6a0, #118ab2); }
+      .c11 { background: linear-gradient(160deg, #e63946, #1d3557); }
+      .card.disc { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; }
+      .disc .medal { font-size: 26px; text-align: center; }
+      .card.disc .place { font-weight: 900; font-size: 18px; text-align: right; line-height: 1.1; white-space: nowrap; }
+      .disc .of { display: block; font-size: 12px; font-weight: 600; opacity: .8; }
       .c10 { background: linear-gradient(160deg, #ef476f, #7b2cbf); }
       .card-r.up { color: #d8f3dc; }
       .card-r.down { color: #ffd6d6; }

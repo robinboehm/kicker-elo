@@ -77,3 +77,14 @@ test('Qt number parsing semantics', () => {
   assert.equal(lastIdParam('/index.php?task=spieler_details&id=123'), 123);
   assert.equal(lastIdParam('/index.php?task=spieler_details&id=123&Itemid=5'), 0);
 });
+
+test('tournament final standings (Endplatzierungen)', () => {
+  const t = scrapeTournament(load(fixture('t1485.html')), TournamentSource.TFVB);
+  assert.ok(typeof t !== 'string');
+  assert.deepEqual(t.placements?.slice(0, 3), [
+    { place: 1, playerIds: [7181, 7183] },
+    { place: 2, playerIds: [7177, 8020] },
+    { place: 3, playerIds: [179] }
+  ]);
+  assert.equal(t.placements?.length, 6);
+});
