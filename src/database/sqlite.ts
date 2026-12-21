@@ -389,6 +389,18 @@ export class KickerEloDatabase {
     };
   }
 
+  /** Players with a rated game, rated games and competitions with games since a unix time. */
+  getStatsSince(since: number) {
+    return this.db.prepare(`
+      SELECT
+        (SELECT COUNT(DISTINCT pm.player_id) FROM played_matches pm JOIN matches m ON m.id = pm.match_id
+           JOIN competitions c ON c.id = m.competition_id WHERE c.unixTimestamp >= @since) as players,
+        (SELECT COUNT(*) FROM matches m JOIN competitions c ON c.id = m.competition_id WHERE c.unixTimestamp >= @since) as matches,
+        (SELECT COUNT(DISTINCT m.competition_id) FROM matches m JOIN competitions c ON c.id = m.competition_id
+           WHERE c.unixTimestamp >= @since) as competitions
+    `).get({ since }) as { players: number; matches: number; competitions: number };
+  }
+
   close() {
     this.db.close();
   }

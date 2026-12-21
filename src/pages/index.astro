@@ -6,6 +6,15 @@ import { KickerEloDatabase } from '../database/sqlite';
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
 // Alle Spieler mit mindestens einem Spiel, alle drei ELO-Werte aus elo_current
 const stats = db.getStats();
+// Kacheln je Zeitraum (wie die Auswahl über der Rangliste); "alle" = Gesamtzahlen
+const yearsAgo = (years: number) => Math.floor(Date.now() / 1000) - Math.round(years * 365.25 * 86400);
+const periodStats: Record<string, { players: number; matches: number; competitions: number }> = {
+  '1': db.getStatsSince(yearsAgo(1)),
+  '2': db.getStatsSince(yearsAgo(2)),
+  '3': db.getStatsSince(yearsAgo(3)),
+  alle: stats,
+};
+const shown = periodStats['2'];
 const extendedRanking = db.getRanking('combined')
   .filter(entry => entry.matchCount > 0)
   .map(entry => ({
@@ -32,7 +41,7 @@ const initialRanking = extendedRanking
         🏓 Kicker ELO Rankings
       </h1>
       <p class="text-gray-600">
-        Aktuelle ELO-Ratings basierend auf {stats.matches.toLocaleString('de')} Spielen von {stats.players.toLocaleString('de')} Spielern
+        Aktuelle ELO-Ratings basierend auf {stats.matches.toLocaleString('de')} Spielen von {stats.players.toLocaleString('de')} Spieler:innen
       </p>
     </div>
 
@@ -48,7 +57,7 @@ const initialRanking = extendedRanking
           <div class="sm:ml-5 w-0 flex-1">
             <dl>
               <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Spieler</dt>
-              <dd class="text-base sm:text-lg font-medium text-gray-900">{stats.players.toLocaleString('de')}</dd>
+              <dd data-stat="players" class="text-base sm:text-lg font-medium text-gray-900">{shown.players.toLocaleString('de')}</dd>
             </dl>
           </div>
         </div>
@@ -64,7 +73,7 @@ const initialRanking = extendedRanking
           <div class="sm:ml-5 w-0 flex-1">
             <dl>
               <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Spiele</dt>
-              <dd class="text-base sm:text-lg font-medium text-gray-900">{stats.matches.toLocaleString('de')}</dd>
+              <dd data-stat="matches" class="text-base sm:text-lg font-medium text-gray-900">{shown.matches.toLocaleString('de')}</dd>
             </dl>
           </div>
         </div>
@@ -80,12 +89,14 @@ const initialRanking = extendedRanking
           <div class="sm:ml-5 w-0 flex-1">
             <dl>
               <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate"><span class="sm:hidden">Spieltage</span><span class="hidden sm:inline">Spieltage &amp; Turniere</span></dt>
-              <dd class="text-base sm:text-lg font-medium text-gray-900">{stats.competitions.toLocaleString('de')}</dd>
+              <dd data-stat="competitions" class="text-base sm:text-lg font-medium text-gray-900">{shown.competitions.toLocaleString('de')}</dd>
             </dl>
           </div>
         </div>
       </div>
     </div>
+
+    <p class="-mt-2 sm:-mt-4 text-xs text-gray-500">Zahlen in den Kacheln: <span id="period-label">letzte 2 Jahre</span> (Auswahl über der Rangliste)</p>
 
     <!-- Rankings Table -->
     <div class="bg-white shadow rounded-lg overflow-hidden">
@@ -180,6 +191,7 @@ const initialRanking = extendedRanking
 
     <!-- JavaScript für Sortierung -->
     <!-- Scraped names: serialized as JSON with every "<" escaped, so no tag can close the script -->
+    <script type="application/json" id="period-stats" set:html={JSON.stringify(periodStats)}></script>
     <script type="application/json" id="ranking-data" set:html={JSON.stringify(extendedRanking).replace(/</g, '\\u003c')}></script>
     <script is:inline>
       const extendedRanking = JSON.parse(document.getElementById('ranking-data').textContent);
@@ -194,8 +206,16 @@ const initialRanking = extendedRanking
           const since = Date.now() / 1000 - Number(v) * 365.25 * 86400;
           return extendedRanking.filter(e => (e.lastPlayed || 0) >= since);
         }
+        const periodStats = JSON.parse(document.getElementById('period-stats').textContent);
         function updateNote(n) {
           const v = activeSelect.value;
+          const ps = periodStats[v];
+          for (const key of ['players', 'matches', 'competitions']) {
+            const el = document.querySelector(`[data-stat="${key}"]`);
+            if (el && ps) el.textContent = ps[key].toLocaleString('de');
+          }
+          const label = document.getElementById('period-label');
+          if (label) label.textContent = v === 'alle' ? 'seit 2007' : v === '1' ? 'letzte 12 Monate' : `letzte ${v} Jahre`;
           activeNote.textContent = `Gezeigt: ${n.toLocaleString('de')} Spieler:innen` +
             (v === 'alle' ? ' (alle, auch nicht mehr aktive).' : ` mit gewertetem Spiel in den letzten ${v === '1' ? '12 Monaten' : v + ' Jahren'}.`);
         }
