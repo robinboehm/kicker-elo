@@ -91,7 +91,13 @@ test('wrapped: counts, firsts, most, tournaments without score', () => {
 
   assert.equal(w.top.games.rank, 1);
   assert.equal(w.top.games.topPercent, 20);
-  assert.equal(w.top.careerGames.value, 7, 'career counts 2016 too');
+  assert.equal(w.top.eloGain, null, 'fewer than MIN_IMPROVED_GAMES rated games: not in the comparison');
+  assert.equal(w.improved.of, 0);
+  assert.equal(s.ratedGames, 5);
+  assert.equal(s.bestDay?.date, '2026-02-07');
+  assert.equal(s.bestDay?.wins, 2);
+  assert.ok(s.bestDay!.change > 0);
+  assert.ok(s.worstDay == null || (s.worstDay.date === '2026-01-10' && s.worstDay.change < 0));
 });
 
 test('wrapped: time machine only with games ten years earlier', () => {

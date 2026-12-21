@@ -1,6 +1,6 @@
 ---
 import { WRAPPED_YEARS, wrappedData } from '../../../../database/wrapped';
-import type { Wrapped, WrappedMatch, CountedPerson, TopStat, YearSummary } from '../../../../database/wrapped';
+import type { Wrapped, WrappedMatch, CountedPerson, TopStat, YearSummary, EloDay } from '../../../../database/wrapped';
 
 export function getStaticPaths() {
   const data = wrappedData('./db-tfvb.sqlite');
@@ -41,8 +41,8 @@ const topLine = (t: TopStat) => (t.topPercent != null ? `Top ${t.topPercent} %` 
 const sameDay =
   s.first.game && [s.first.win, s.first.loss].every((m) => !m || m.date === s.first.game!.date);
 
-const bestTop = [w.top.games, w.top.wins, w.top.careerGames]
-  .map((t) => t.topPercent)
+const bestTop = [w.top.games, w.top.wins, w.top.eloGain]
+  .map((t) => t?.topPercent)
   .filter((p): p is number => p != null)
   .sort((a, b) => a - b)[0];
 const description =
@@ -74,8 +74,16 @@ for (const [emoji, label, m] of [
 const tops: { label: string; t: TopStat; low: string }[] = [
   { label: `Spiele ${w.year}`, t: w.top.games, low: 'Spiele – jedes einzelne zählt!' },
   { label: `Siege ${w.year}`, t: w.top.wins, low: 'Siege – da geht nächstes Jahr noch mehr!' },
-  { label: 'Spiele insgesamt', t: w.top.careerGames, low: 'Spiele in deiner Kicker-Laufbahn – und es werden mehr!' },
 ];
+const gainStat = w.top.eloGain;
+const ownGain = s.eloStart != null && s.eloEnd != null ? s.eloEnd - s.eloStart : null;
+const dayText = (d: EloDay) => {
+  const parts = [d.wins && `${n(d.wins)} ${d.wins === 1 ? 'Sieg' : 'Siege'}`, d.losses && `${n(d.losses)} ${d.losses === 1 ? 'Niederlage' : 'Niederlagen'}`,
+    d.draws && `${n(d.draws)} Unentschieden`].filter(Boolean);
+  return parts.join(', ');
+};
+const imp = w.improved;
+const inTop5 = imp.top.some((p) => p.id === w.player.id);
 
 const rankDelta = tm && tm.rank != null && s.rank != null ? tm.rank - s.rank : null;
 const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.eloEnd : null;
@@ -166,7 +174,41 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
         </div>
       </section>
 
-      <!-- 5. Top statistics -->
+      <!-- 5. ELO year: change, best and worst day -->
+      {ownGain != null && (
+        <section class="slide c9">
+          <p class="kicker">Dein ELO-Jahr {w.year}</p>
+          <div class="versus">
+            <div><span class="year">Start</span><span class="vv">{elo(s.eloStart!)}</span></div>
+            <div class="arrow">→</div>
+            <div><span class="year">Jetzt</span><span class="vv hl">{elo(s.eloEnd!)}</span></div>
+          </div>
+          <p class="lead">{ownGain > 0 ? `${signed(ownGain)} ELO in diesem Jahr! 📈` : ownGain < 0 ? `${signed(ownGain)} ELO – nächstes Jahr holst du sie zurück. 💪` : 'Exakt gleich geblieben – stabil! 🧘'}</p>
+          <div class="cards">
+            {s.bestDay && (
+              <div class="card">
+                <p class="card-t"><span class="emo">🚀</span> Dein bester Tag</p>
+                <p class="card-date">{date(s.bestDay.date)}</p>
+                <p class="card-c">{s.bestDay.competitions.join(' · ')}</p>
+                <p class="card-p">{dayText(s.bestDay)}</p>
+                <p class="card-r up">{signed(s.bestDay.change)} ELO</p>
+              </div>
+            )}
+            {s.worstDay && (
+              <div class="card">
+                <p class="card-t"><span class="emo">🥲</span> Dein schlimmster Tag</p>
+                <p class="card-date">{date(s.worstDay.date)}</p>
+                <p class="card-c">{s.worstDay.competitions.join(' · ')}</p>
+                <p class="card-p">{dayText(s.worstDay)}</p>
+                <p class="card-r down">{signed(s.worstDay.change)} ELO</p>
+              </div>
+            )}
+          </div>
+          {s.ratedGames < s.games && <p class="small">Gezählt sind {n(s.ratedGames)} gewertete Spiele; {n(s.games - s.ratedGames)} Spiele ohne Wertung ändern die ELO nicht.</p>}
+        </section>
+      )}
+
+      <!-- 6. Top statistics -->
       <section class="slide c5">
         <p class="kicker">Im Berlin-Vergleich</p>
         <h2 class="big">Unter {n(w.top.games.of)} aktiven Spieler:innen {w.year}</h2>
@@ -185,8 +227,45 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
                   </>)}
             </div>
           ))}
+          <div class="card">
+            <p class="card-t">ELO-Zuwachs {w.year}</p>
+            {gainStat && topLine(gainStat)
+              ? (<>
+                  <p class="card-top">{topLine(gainStat)}</p>
+                  <p class="card-p">{signed(gainStat.value)} ELO – Platz {n(gainStat.rank)} von {n(gainStat.of)} (alle mit mind. {imp.minGames} gewerteten Spielen {w.year} und davor)</p>
+                </>)
+              : gainStat
+                ? (<>
+                    <p class="card-top">{signed(gainStat.value)}</p>
+                    <p class="card-p">ELO in diesem Jahr – dranbleiben, nächstes Jahr geht's nach oben!</p>
+                  </>)
+                : (<>
+                    <p class="card-top">{ownGain != null ? signed(ownGain) : '–'}</p>
+                    <p class="card-p">Im Vergleich sind alle mit mind. {imp.minGames} gewerteten Spielen {w.year} und mind. {imp.minGames} davor.</p>
+                  </>)}
+          </div>
         </div>
       </section>
+
+      <!-- 7. Most improved -->
+      {imp.top.length > 0 && (
+        <section class="slide c10">
+          <p class="kicker">Most Improved {w.year}</p>
+          <h2 class="big">Die größten ELO-Sprünge Berlins</h2>
+          <ol class="podium">
+            {imp.top.map((p, i) => (
+              <li class={p.id === w.player.id ? 'me' : ''}>
+                <span class="pos">{['🥇', '🥈', '🥉', '4', '5'][i]}</span>
+                <span class="who"><a href={`/players/${p.id}/`}>{p.name}</a></span>
+                <span class="gain">{signed(p.gain)}</span>
+              </li>
+            ))}
+          </ol>
+          {imp.rank != null
+            ? <p class="lead">{inTop5 ? 'Und du bist dabei! 🎉' : `Du: Platz ${n(imp.rank)} von ${n(imp.of)} (${signed(gainStat!.value)} ELO)`}</p>
+            : <p class="small">Du bist (noch) nicht im Vergleich: Es zählen alle mit mind. {imp.minGames} gewerteten Spielen {w.year} und mind. {imp.minGames} davor ({n(imp.of)} Spieler:innen).</p>}
+        </section>
+      )}
 
       {tm && (
         <section class="slide c6">
@@ -395,6 +474,16 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
       .c5 { background: linear-gradient(160deg, #111827, #3f1d6b); }
       .c6 { background: linear-gradient(160deg, #6d4c41, #2d1b14); }
       .c7 { background: linear-gradient(160deg, #ffbe0b, #fb5607); }
+      .c9 { background: linear-gradient(160deg, #06d6a0, #118ab2); }
+      .c10 { background: linear-gradient(160deg, #ef476f, #7b2cbf); }
+      .card-r.up { color: #d8f3dc; }
+      .card-r.down { color: #ffd6d6; }
+      .podium { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+      .podium li { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; background: rgba(255,255,255,.15); border-radius: 14px; padding: 10px 14px; }
+      .podium li.me { background: #fff; color: #7b2cbf; }
+      .podium .pos { font-size: 22px; font-weight: 900; text-align: center; }
+      .podium .who { font-weight: 800; font-size: 17px; }
+      .podium .gain { font-weight: 900; font-size: 20px; }
       .c8 { background: radial-gradient(circle at 80% 0%, #ff3d77 0, transparent 50%), radial-gradient(circle at 0% 100%, #00c2a8 0, transparent 50%), #1e0b3a; }
 
       .kicker { margin: 0; text-transform: uppercase; letter-spacing: .14em; font-size: 13px; font-weight: 700; opacity: .85; }

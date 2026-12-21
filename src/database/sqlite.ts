@@ -91,7 +91,8 @@ export class KickerEloDatabase {
           ELSE 0
         END) as lossCount,
         SUM(CASE WHEN m.score1 = m.score2 THEN 1 ELSE 0 END) as drawCount,
-        COUNT(CASE WHEN c.unixTimestamp >= ? THEN 1 END) as matchesLast12Months
+        COUNT(CASE WHEN c.unixTimestamp >= ? THEN 1 END) as matchesLast12Months,
+        MAX(c.unixTimestamp) as lastPlayed
       FROM players p
       LEFT JOIN elo_current ec ON p.id = ec.player_id
       LEFT JOIN played_matches pm ON p.id = pm.player_id
@@ -121,7 +122,8 @@ export class KickerEloDatabase {
       lossCount: row.lossCount || 0,
       drawCount: row.drawCount || 0,
       winRate: row.matchCount > 0 ? (row.winCount / row.matchCount) * 100 : 0,
-      matchesLast12Months: row.matchesLast12Months || 0
+      matchesLast12Months: row.matchesLast12Months || 0,
+      lastPlayed: row.lastPlayed ?? 0
     }));
   }
 

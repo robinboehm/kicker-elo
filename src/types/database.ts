@@ -110,4 +110,6 @@ export interface RankingEntry {
   drawCount: number;
   winRate: number;
   matchesLast12Months: number;
+  /** Unix time of the last rated game */
+  lastPlayed?: number;
 }

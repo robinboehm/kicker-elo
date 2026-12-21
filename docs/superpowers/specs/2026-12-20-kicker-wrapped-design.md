@@ -46,10 +46,12 @@ Jahre = `WRAPPED_YEARS` (Liste, jetzt `[2026]`), das aktuelle Jahr = das letzte 
    - Am meisten gespielt gegen (Person, Anzahl Spiele)
    Gegner zählen pro Person: im Doppel zählen beide Gegner. Gleichstand: mehr gemeinsame Spiele, dann höhere ELO, dann Name. Namen verlinken auf die Spielerseite.
 4. **Top-Statistiken** – "Damit bist du unter den Top X % Berlins", Vergleichsgruppe = alle im Jahr aktiven Personen:
-   - Anzahl der Spiele insgesamt (Karriere, alle Jahre)
+   - ELO-Zuwachs im Jahr (ersetzt "Spiele insgesamt", Feedback 21.12.): nur Personen mit mind. 20 gewerteten Spielen im Jahr und mind. 20 davor
    - Spiele im Jahr
    - Gewonnene Spiele im Jahr
    Top X % = Rang / Anzahl aktiver Personen, wobei Rang = 1 + Anzahl Personen mit **strikt mehr** (bei Gleichstand bekommen alle den besten gemeinsamen Rang), auf ganze Prozent aufgerundet, mindestens 1 %. Ab schlechter als 50 % wird statt "Top X %" nur die Zahl mit einem freundlichen Satz gezeigt.
+4a. **Dein ELO-Jahr** (Feedback 21.12.) – ELO am Jahresanfang → jetzt, Veränderung, bester und schlimmster Tag (Summe der ELO-Änderungen eines Tages, mit Wettbewerben und Tagesbilanz). Spiele ohne Wertung zählen hier nicht.
+4b. **Most Improved** (Feedback 21.12.) – Top 5 der ELO-Zuwächse Berlins im Jahr (gleiche Mindestspielzahl) und der eigene Platz.
 5. **Zeitmaschine** – ein Blick auf das Jahr **genau 10 Jahre vorher** (für 2026: das Jahr 2016), nicht auf die ganze Karriere (entschieden). Wird nur gezeigt, wenn die Person in diesem Jahr mindestens ein Spiel hatte (für 2026: 232 der 586). Inhalt: Anzahl Spiele und Bilanz im damaligen Jahr, das erste Spiel damals, und dieselben vier Werte wie bei "Meiste …", berechnet nur über das damalige Jahr.
 6. **2016 vs. 2026** (entschieden, nur wenn es die Zeitmaschine gibt) – Rang nach ELO am Jahresende unter allen in dem Jahr Aktiven, damals und heute (z. B. "Platz 210 von 644 → Platz 15 von 586"), Plätze gewonnen/verloren, ELO-Sprung (z. B. "+421"), Spiele im Jahr und Siegquote im Vergleich. Für das laufende Jahr gilt "Stand heute".
 7. **Abschluss** – Zusammenfassung der wichtigsten Werte auf einer Karte, Teilen-Knopf (`navigator.share`, sonst Link kopieren), Link zur Spielerseite und zur Rangliste.

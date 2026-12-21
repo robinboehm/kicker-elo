@@ -14,6 +14,12 @@ export const WRAPPED_YEARS = [2026];
 export const CURRENT_WRAPPED_YEAR = WRAPPED_YEARS[WRAPPED_YEARS.length - 1];
 /** The time machine looks this many years back. */
 export const TIME_MACHINE_YEARS = 10;
+/**
+ * "Most improved" (ELO gain of the year) only counts players with at least this
+ * many rated games in the year and before it, so newcomers starting at 1500
+ * do not dominate the list.
+ */
+export const MIN_IMPROVED_GAMES = 20;
 
 export type Result = 'W' | 'L' | 'D';
 
@@ -54,6 +60,25 @@ export interface Most {
   opponent: CountedPerson | null;
 }
 
+export interface EloDay {
+  date: string;
+  /** Sum of the combined ELO changes of the day */
+  change: number;
+  competitions: string[];
+  wins: number;
+  losses: number;
+  draws: number;
+}
+
+export interface Improved {
+  /** Best ELO gains of the year in Berlin */
+  top: (PersonRef & { gain: number })[];
+  /** The player's place among the qualified players, null if not qualified */
+  rank: number | null;
+  of: number;
+  minGames: number;
+}
+
 export interface YearSummary {
   year: number;
   games: number;
@@ -71,6 +96,10 @@ export interface YearSummary {
   eloEnd: number | null;
   /** Combined ELO before the first game of the year (rounded) */
   eloStart: number | null;
+  /** Games that count for ELO (without games against players without profile) */
+  ratedGames: number;
+  bestDay: EloDay | null;
+  worstDay: EloDay | null;
   /** Rank by eloEnd among everyone active in that year (1 = best) */
   rank: number | null;
   activePlayers: number;
@@ -88,7 +117,9 @@ export interface Wrapped {
   player: { id: number; firstName: string; lastName: string };
   year: number;
   summary: YearSummary;
-  top: { careerGames: TopStat; games: TopStat; wins: TopStat };
+  /** eloGain is null if the player does not qualify (MIN_IMPROVED_GAMES) */
+  top: { eloGain: TopStat | null; games: TopStat; wins: TopStat };
+  improved: Improved;
   /** The same year TIME_MACHINE_YEARS earlier, null if the player had no game then */
   timeMachine: YearSummary | null;
 }
@@ -165,6 +196,8 @@ export class WrappedData {
   private years = new Map<number, Map<number, Row[]>>();
   /** player -> year -> games, for the career count */
   private gamesPerYear = new Map<number, Map<number, number>>();
+  /** player -> year -> rated games */
+  private ratedPerYear = new Map<number, Map<number, number>>();
   private summaries = new Map<string, YearSummary>();
   private yearEnd = new Map<number, Map<number, number>>();
 
@@ -189,6 +222,9 @@ export class WrappedData {
         let m = this.gamesPerYear.get(g.pid);
         if (!m) this.gamesPerYear.set(g.pid, (m = new Map()));
         m.set(g.year, g.n);
+        let r = this.ratedPerYear.get(g.pid);
+        if (!r) this.ratedPerYear.set(g.pid, (r = new Map()));
+        r.set(g.year, g.n);
       }
 
       const hasUnrated = !!db
@@ -403,6 +439,25 @@ export class WrappedData {
         c.partner++;
       }
     }
+    // ELO per day (rated games only)
+    const byDay = new Map<string, EloDay>();
+    for (const r of rows) {
+      if (r.rating == null) continue;
+      const m = this.match(r);
+      let d = byDay.get(m.date);
+      if (!d) byDay.set(m.date, (d = { date: m.date, change: 0, competitions: [], wins: 0, losses: 0, draws: 0 }));
+      d.change += r.change ?? 0;
+      if (!d.competitions.includes(m.competition)) d.competitions.push(m.competition);
+      if (m.result === 'W') d.wins++;
+      else if (m.result === 'L') d.losses++;
+      else d.draws++;
+    }
+    let bestDay: EloDay | null = null, worstDay: EloDay | null = null;
+    for (const d of byDay.values()) {
+      if (d.change > 0 && (!bestDay || d.change > bestDay.change)) bestDay = d;
+      if (d.change < 0 && (!worstDay || d.change < worstDay.change)) worstDay = d;
+    }
+
     const ends = this.yearEndElo(year);
     const eloEnd = ends.get(playerId) ?? null;
     const firstRated = rows.find((r) => r.rating != null);
@@ -427,6 +482,9 @@ export class WrappedData {
         partner: this.pickMost(counters, 'partner'),
         opponent: this.pickMost(counters, 'games'),
       },
+      ratedGames: rows.filter((r) => r.rating != null).length,
+      bestDay,
+      worstDay,
       eloEnd,
       eloStart: firstRated?.rating != null ? Math.round(firstRated.rating) : null,
       rank: eloEnd != null ? rankOf(eloEnd, [...ends.values()]) : null,
@@ -436,24 +494,35 @@ export class WrappedData {
     return summary;
   }
 
-  private careerGames(playerId: number, upToYear: number): number {
+  private rated(playerId: number, test: (year: number) => boolean): number {
     let n = 0;
-    for (const [y, g] of this.gamesPerYear.get(playerId) ?? []) if (y <= upToYear) n += g;
+    for (const [y, g] of this.ratedPerYear.get(playerId) ?? []) if (test(y)) n += g;
     return n;
   }
 
-  private topValues = new Map<number, { career: number[]; games: number[]; wins: number[] }>();
+  /** ELO gain of the year, or null if the player does not qualify for "most improved". */
+  private gain(playerId: number, year: number): number | null {
+    const s = this.summary(playerId, year);
+    if (!s || s.eloStart == null || s.eloEnd == null) return null;
+    if (this.rated(playerId, (y) => y === year) < MIN_IMPROVED_GAMES) return null;
+    if (this.rated(playerId, (y) => y < year) < MIN_IMPROVED_GAMES) return null;
+    return s.eloEnd - s.eloStart;
+  }
+
+  private topValues = new Map<number, { gains: { id: number; gain: number; games: number }[]; games: number[]; wins: number[] }>();
 
   private yearValues(year: number) {
     let v = this.topValues.get(year);
     if (v) return v;
-    v = { career: [], games: [], wins: [] };
+    v = { gains: [], games: [], wins: [] };
     for (const pid of this.activePlayers(year)) {
       const s = this.summary(pid, year)!;
-      v.career.push(this.careerGames(pid, year));
+      const g = this.gain(pid, year);
+      if (g != null) v.gains.push({ id: pid, gain: g, games: s.ratedGames });
       v.games.push(s.games);
       v.wins.push(s.wins);
     }
+    v.gains.sort((a, b) => b.gain - a.gain || b.games - a.games || this.name(a.id).localeCompare(this.name(b.id), 'de'));
     this.topValues.set(year, v);
     return v;
   }
@@ -463,14 +532,22 @@ export class WrappedData {
     const n = this.names.get(playerId);
     if (!summary || !n) return null;
     const v = this.yearValues(year);
+    const gains = v.gains.map((g) => g.gain);
+    const own = this.gain(playerId, year);
     return {
       player: { id: playerId, firstName: n.firstName, lastName: n.lastName },
       year,
       summary,
       top: {
-        careerGames: topStat(this.careerGames(playerId, year), v.career),
+        eloGain: own != null ? topStat(own, gains) : null,
         games: topStat(summary.games, v.games),
         wins: topStat(summary.wins, v.wins),
+      },
+      improved: {
+        top: v.gains.slice(0, 5).map((g) => ({ ...this.ref(g.id), gain: g.gain })),
+        rank: own != null ? rankOf(own, gains) : null,
+        of: gains.length,
+        minGames: MIN_IMPROVED_GAMES,
       },
       timeMachine: this.summary(playerId, year - TIME_MACHINE_YEARS),
     };

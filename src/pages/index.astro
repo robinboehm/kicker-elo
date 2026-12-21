@@ -15,6 +15,13 @@ const extendedRanking = db.getRanking('combined')
     combinedRating: entry.combined
   }));
 db.close();
+
+// Standard: nur wer in den letzten 2 Jahren ein gewertetes Spiel hatte (umschaltbar)
+const DEFAULT_ACTIVE_YEARS = 2;
+const activeSince = (years: number) => Math.floor(Date.now() / 1000) - Math.round(years * 365.25 * 86400);
+const initialRanking = extendedRanking
+  .filter((e) => (e.lastPlayed ?? 0) >= activeSince(DEFAULT_ACTIVE_YEARS))
+  .map((e, i) => ({ ...e, rank: i + 1 }));
 ---
 
 <Layout title="Kicker ELO Rankings">
@@ -86,6 +93,12 @@ db.close();
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
           <h2 class="text-lg font-medium text-gray-900">Rangliste</h2>
           <div class="flex items-center gap-2 sm:gap-4">
+            <select id="active" aria-label="Aktiv" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
+              <option value="1">Aktiv: 1 Jahr</option>
+              <option value="2" selected>Aktiv: 2 Jahre</option>
+              <option value="3">Aktiv: 3 Jahre</option>
+              <option value="alle">Alle</option>
+            </select>
             <input id="search" type="search" placeholder="Spieler suchen…" class="flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 sm:py-1 text-base sm:text-sm" />
             <label for="sortBy" class="hidden sm:inline text-sm font-medium text-gray-700">Sortieren nach:</label>
             <select id="sortBy" aria-label="Sortieren nach" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
@@ -136,7 +149,7 @@ db.close();
             </tr>
           </thead>
           <tbody id="rankingTableBody" class="bg-white divide-y divide-gray-200">
-            {extendedRanking.slice(0, 100).map((entry, index) => (
+            {initialRanking.slice(0, 100).map((entry, index) => (
               <tr class={index < 3 ? 'bg-yellow-50' : ''}>
               <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-medium text-gray-900">#{entry.rank}{entry.rank <= 3 && <span class="ml-1 sm:ml-2">{entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}</span>}</td>
               <td class="px-3 py-3 sm:px-6 sm:py-4">
@@ -160,6 +173,7 @@ db.close();
         </table>
       </div>
       <div class="px-4 py-3 sm:px-6 sm:py-4 border-t border-gray-200 text-center">
+        <p id="activeNote" class="text-xs text-gray-500 mb-1">Gezeigt: {initialRanking.length.toLocaleString('de')} Spieler:innen mit gewertetem Spiel in den letzten 2 Jahren.</p>
         <button id="showMore" type="button" class="w-full sm:w-auto py-2 text-sm font-medium text-blue-600 hover:text-blue-800">Weitere anzeigen</button>
       </div>
     </div>
@@ -170,7 +184,23 @@ db.close();
     <script is:inline>
       const extendedRanking = JSON.parse(document.getElementById('ranking-data').textContent);
       document.addEventListener('DOMContentLoaded', function() {
-        let currentData = [...extendedRanking];
+        const activeSelect = document.getElementById('active');
+        const activeNote = document.getElementById('activeNote');
+        const fromUrl = new URLSearchParams(location.search).get('aktiv');
+        if (['1', '2', '3', 'alle'].includes(fromUrl)) activeSelect.value = fromUrl;
+        function activeData() {
+          const v = activeSelect.value;
+          if (v === 'alle') return [...extendedRanking];
+          const since = Date.now() / 1000 - Number(v) * 365.25 * 86400;
+          return extendedRanking.filter(e => (e.lastPlayed || 0) >= since);
+        }
+        function updateNote(n) {
+          const v = activeSelect.value;
+          activeNote.textContent = `Gezeigt: ${n.toLocaleString('de')} Spieler:innen` +
+            (v === 'alle' ? ' (alle, auch nicht mehr aktive).' : ` mit gewertetem Spiel in den letzten ${v === '1' ? '12 Monaten' : v + ' Jahren'}.`);
+        }
+        let currentData = activeData();
+        updateNote(currentData.length);
         let currentSort = 'combined';
         let sortDirection = 'desc';
         
@@ -194,6 +224,13 @@ db.close();
             ? data.filter(e => `${e.player.firstName} ${e.player.lastName}`.toLowerCase().includes(query))
             : data.slice(0, PAGE * shownPages);
           moreButton.hidden = !!query || visible.length >= data.length;
+          if (query && visible.length === 0) {
+            const elsewhere = extendedRanking.some(e => `${e.player.firstName} ${e.player.lastName}`.toLowerCase().includes(query));
+            tableBody.innerHTML = `<tr><td colspan="8" class="px-3 py-4 sm:px-6 text-sm text-gray-500">${elsewhere
+              ? 'Nicht unter den aktiven Spieler:innen – oben „Alle“ wählen.'
+              : 'Niemand gefunden.'}</td></tr>`;
+            return;
+          }
           
           tableBody.innerHTML = visible.map((entry, index) => `
             <tr class="${index < 3 && !query ? 'bg-yellow-50' : ''}">
@@ -278,6 +315,16 @@ db.close();
         const moreButton = document.getElementById('showMore');
         moreButton.addEventListener('click', () => { shownPages++; renderTable(sortData(currentSort)); });
         searchInput.addEventListener('input', () => renderTable(sortData(currentSort)));
+        activeSelect.addEventListener('change', () => {
+          currentData = activeData();
+          updateNote(currentData.length);
+          shownPages = 1;
+          const url = new URL(location.href);
+          if (activeSelect.value === '2') url.searchParams.delete('aktiv');
+          else url.searchParams.set('aktiv', activeSelect.value);
+          history.replaceState(null, '', url);
+          renderTable(sortData(currentSort));
+        });
 
         // Initial render
         renderTable(currentData);
