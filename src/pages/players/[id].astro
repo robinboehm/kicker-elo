@@ -32,6 +32,23 @@ const { player } = Astro.props;
 // Lade zusätzliche Daten für diesen Spieler
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
 const rating = db.getPlayerRating(parseInt(id!));
+const peaks = db.getPlayerPeaks(parseInt(id!));
+const monthYear = (iso: string) => {
+  const [y, m] = iso.split('-').map(Number);
+  return new Intl.DateTimeFormat('de-DE', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
+};
+const eloCards = (['combined', 'single', 'double'] as const).map((key) => {
+  const current = Math.round(rating?.[key] || 1500);
+  const p = peaks[key];
+  // rounding of the stored deltas can put the current value one point above the stored peak
+  const max = p ? Math.max(p.value, current) : null;
+  return {
+    label: key === 'combined' ? 'Kombi' : key === 'single' ? 'Einzel' : 'Doppel',
+    current,
+    max,
+    maxWhen: max == null ? null : max === current ? 'aktuell' : monthYear(p!.date),
+  };
+});
 const eloHistory = db.getPlayerEloHistory(parseInt(id!));
 const eloProgression = compactProgression(db.getPlayerEloProgression(parseInt(id!)));
 const matchesLast12Months = db.getPlayerMatchesLast12Months(parseInt(id!));
@@ -155,24 +172,18 @@ const totalTournaments = db2Count;
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <h2 class="text-lg font-medium text-gray-900 mb-3 sm:mb-4">ELO</h2>
       <div class="grid grid-cols-3 gap-2 sm:gap-4 text-center">
-        <div>
-          <div class="text-xs sm:text-sm text-gray-500">Kombi</div>
-          <div class="text-2xl sm:text-3xl font-bold text-gray-900">
-            {Math.round(rating?.combined || 1500)}
+        {eloCards.map((c) => (
+          <div>
+            <div class="text-xs sm:text-sm text-gray-500">{c.label}</div>
+            <div class="text-2xl sm:text-3xl font-bold text-gray-900">{c.current}</div>
+            {c.max != null && (
+              <div class="mt-0.5 text-gray-500 leading-tight" title="Höchster bisher erreichter Wert">
+                <div class="text-xs">Max {c.max}</div>
+                <div class="text-[11px] text-gray-400">{c.maxWhen}</div>
+              </div>
+            )}
           </div>
-        </div>
-        <div>
-          <div class="text-xs sm:text-sm text-gray-500">Einzel</div>
-          <div class="text-2xl sm:text-3xl font-bold text-gray-900">
-            {Math.round(rating?.single || 1500)}
-          </div>
-        </div>
-        <div>
-          <div class="text-xs sm:text-sm text-gray-500">Doppel</div>
-          <div class="text-2xl sm:text-3xl font-bold text-gray-900">
-            {Math.round(rating?.double || 1500)}
-          </div>
-        </div>
+        ))}
       </div>
     </div>
 

@@ -78,6 +78,29 @@ export class KickerEloDatabase {
     return stmt.get(playerId) as EloRating | null;
   }
 
+  /**
+   * Highest ELO reached so far (after a game) for combined, single and double,
+   * with the date of the first game that reached it. Null if no game of that kind.
+   */
+  getPlayerPeaks(playerId: number): Record<'combined' | 'single' | 'double', { value: number; date: string } | null> {
+    const peak = (table: string, type: number | null) => {
+      const row = this.db.prepare(`
+        SELECT e.rating + e.change AS value, c.year, c.month, c.day
+        FROM played_matches pm
+        JOIN ${table} e ON e.played_match_id = pm.id
+        JOIN matches m ON m.id = pm.match_id
+        JOIN competitions c ON c.id = m.competition_id
+        WHERE pm.player_id = ? ${type == null ? '' : 'AND m.type = ' + type}
+        ORDER BY value DESC, pm.id ASC
+        LIMIT 1
+      `).get(playerId) as { value: number; year: number; month: number; day: number } | undefined;
+      if (!row) return null;
+      const date = `${row.year}-${String(row.month).padStart(2, '0')}-${String(row.day).padStart(2, '0')}`;
+      return { value: row.value, date };
+    };
+    return { combined: peak('elo_combined', null), single: peak('elo_separate', 1), double: peak('elo_separate', 2) };
+  }
+
   // Rankings
   getRanking(type: 'single' | 'double' | 'combined' = 'combined', limit = -1): RankingEntry[] {
     // Berechne Zeitstempel für 12 Monate zurück
