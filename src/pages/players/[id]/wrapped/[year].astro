@@ -211,7 +211,7 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
             <div class="stat"><span class="v win">{n(bm.wins)}</span><span class="l">Siege</span></div>
             <div class="stat"><span class="v loss">{n(bm.losses)}</span><span class="l">Niederlagen</span></div>
             {bm.eloBefore != null && bm.eloAfter != null
-              ? <div class="stat"><span class={`v ${bm.eloAfter >= bm.eloBefore ? 'win' : 'loss'}`}>{signed(bm.eloAfter - bm.eloBefore)}</span><span class="l">ELO ({elo(bm.eloBefore)} → {elo(bm.eloAfter)})</span></div>
+              ? <div class="stat"><span class={`v ${bm.eloAfter >= bm.eloBefore ? 'win' : 'loss'}`}>{signed(bm.eloAfter - bm.eloBefore)}</span><span class="l">ELO an der BM ({elo(bm.eloBefore)} → {elo(bm.eloAfter)})</span></div>
               : <div class="stat"><span class="v">{n(bm.games)}</span><span class="l">Spiele</span></div>}
           </div>
           {bm.bestWin && (
