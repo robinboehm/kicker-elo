@@ -147,14 +147,6 @@ const totalTournaments = db2Count;
       <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
         👤 {player.firstName} {player.lastName}
       </h1>
-      {rank && (
-        <p class="mt-2 text-gray-700">
-          {rank.active != null
-            ? <Fragment><strong class="text-gray-900">Platz {nf(rank.active)}</strong> von {nf(rank.activeTotal)} Aktiven</Fragment>
-            : 'Im letzten Jahr nicht aktiv'}
-          <span class="block text-sm text-gray-500">Platz {nf(rank.all)} von {nf(rank.allTotal)} insgesamt</span>
-        </p>
-      )}
     </div>
 
     {hasWrapped && (
@@ -196,7 +188,7 @@ const totalTournaments = db2Count;
     <!-- Statistiken -->
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <h2 class="text-lg font-medium text-gray-900 mb-4">Statistiken</h2>
-      <div class="grid grid-cols-3 sm:grid-cols-5 gap-3 sm:gap-4">
+      <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-4">
         <div class="text-center">
           <div class="text-xl sm:text-2xl font-bold text-gray-900">{totalMatches}</div>
           <div class="text-sm text-gray-500">Spiele</div>
@@ -217,10 +209,23 @@ const totalTournaments = db2Count;
           <div class="text-xl sm:text-2xl font-bold text-purple-600">{recentMatches}</div>
           <div class="text-sm text-gray-500">Spiele (12M)</div>
         </div>
+        {rank && (
+          <div class="text-center">
+            <div class="text-xl sm:text-2xl font-bold text-gray-900">#{nf(rank.active ?? rank.all)}</div>
+            <div class="text-sm text-gray-500">{rank.active != null ? 'Platz (Aktive)' : 'Platz (gesamt)'}</div>
+          </div>
+        )}
       </div>
       {unratedMatches.length > 0 && (
         <p class="mt-3 text-xs text-gray-500">
           Davon {unratedMatches.length} Turnierspiele ohne ELO-Wertung (mit oder gegen Spieler:innen ohne Profil auf tfvb.de).
+        </p>
+      )}
+      {rank && (
+        <p class="mt-3 text-xs text-gray-500">
+          {rank.active != null
+            ? `Platz ${nf(rank.active)} von ${nf(rank.activeTotal)} Aktiven (letzte 12 Monate), insgesamt Platz ${nf(rank.all)} von ${nf(rank.allTotal)}.`
+            : `Platz ${nf(rank.all)} von ${nf(rank.allTotal)} insgesamt, in den letzten 12 Monaten nicht aktiv.`}
         </p>
       )}
     </div>
