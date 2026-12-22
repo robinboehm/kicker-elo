@@ -1,0 +1,81 @@
+# Builds the static site from the stored database and deploys it to GitHub
+# Pages, without scraping tfvb.de. Runs
+#  - on every push to master that changes the site,
+#  - as the last step of "Update ratings and deploy" (nightly).
+name: Deploy site
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'src/**'
+      - '!src/scraper/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'astro.config.mjs'
+      - 'tailwind.config.mjs'
+      - 'tsconfig.json'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+env:
+  RELEASE_TAG: database
+  DB: db-tfvb.sqlite
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # one deployment at a time, so an older build never overwrites a newer one
+    concurrency:
+      group: site
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # always the newest code: the nightly run starts long before it gets here
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Download database
+        run: |
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DB.gz"
+          gunzip "$DB.gz"
+
+      - name: Download ELO changes of the last update (/changes.json)
+        run: |
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern changes.json --dir public ||
+            curl -fsS https://elo.tfcb.de/changes.json -o public/changes.json
+
+      - name: Build site
+        run: npm run build
+        env:
+          PUBLIC_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

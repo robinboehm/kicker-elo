@@ -1,10 +1,18 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { KickerEloDatabase } from '../../database/sqlite';
+import { combinedRanks } from '../../database/ranks';
+import { shapeIndices } from '../../database/downsample';
 import { CURRENT_WRAPPED_YEAR, wrappedData } from '../../database/wrapped';
 
-/** One chart point per day: [isoDate, combined rating after the day's last match]. */
-function compactProgression(rows: any[]): [string, number][] {
+const MAX_CHART_POINTS = 100;
+
+/**
+ * Chart points [isoDate, combined rating after the day's last match, position], one per
+ * day. Long careers are reduced to the days that shape the line; `position` counts all
+ * days, so the remaining points stay where they were.
+ */
+function compactProgression(rows: any[]): [string, number, number][] {
   const byDay = new Map<string, number>();
   for (const r of [...rows].sort((a, b) => a.played_match_id - b.played_match_id)) {
     if (r.combined_rating == null) continue;
@@ -12,7 +20,8 @@ function compactProgression(rows: any[]): [string, number][] {
     byDay.delete(day); // keep insertion order = order of the last match
     byDay.set(day, Math.round(r.combined_rating + (r.combined_change ?? 0)));
   }
-  return [...byDay].sort((a, b) => a[0].localeCompare(b[0]));
+  const days = [...byDay].sort((a, b) => a[0].localeCompare(b[0]));
+  return shapeIndices(days.map(([, rating]) => rating), MAX_CHART_POINTS).map((i) => [...days[i], i]);
 }
 
 export async function getStaticPaths() {
@@ -140,6 +149,9 @@ const losses = allMatches.filter(m => {
 const draws = totalMatches - wins - losses;
 const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
 
+const rank = combinedRanks('./db-tfvb.sqlite').get(player.id);
+const nf = (n: number) => n.toLocaleString('de-DE');
+
 const hasWrapped = wrappedData('./db-tfvb.sqlite').isActive(player.id, CURRENT_WRAPPED_YEAR);
 
 // Ältere Turniere lädt die Seite bei Bedarf aus /players/<id>/history.json
@@ -149,12 +161,9 @@ const totalTournaments = db2Count;
 <Layout title={`${player.firstName} ${player.lastName} - Kicker ELO`}>
   <div class="space-y-4 sm:space-y-6">
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
-      <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
+      <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
         👤 {player.firstName} {player.lastName}
       </h1>
-      <p class="text-gray-600">
-        Detaillierte Statistiken und Match-Historie
-      </p>
     </div>
 
     {hasWrapped && (
@@ -190,7 +199,7 @@ const totalTournaments = db2Count;
     <!-- Statistiken -->
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <h2 class="text-lg font-medium text-gray-900 mb-4">Statistiken</h2>
-      <div class="grid grid-cols-3 sm:grid-cols-5 gap-3 sm:gap-4">
+      <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-4">
         <div class="text-center">
           <div class="text-xl sm:text-2xl font-bold text-gray-900">{totalMatches}</div>
           <div class="text-sm text-gray-500">Spiele</div>
@@ -211,10 +220,23 @@ const totalTournaments = db2Count;
           <div class="text-xl sm:text-2xl font-bold text-purple-600">{recentMatches}</div>
           <div class="text-sm text-gray-500">Spiele (12M)</div>
         </div>
+        {rank && (
+          <div class="text-center">
+            <div class="text-xl sm:text-2xl font-bold text-gray-900">#{nf(rank.active ?? rank.all)}</div>
+            <div class="text-sm text-gray-500">{rank.active != null ? 'Platz (Aktive)' : 'Platz (gesamt)'}</div>
+          </div>
+        )}
       </div>
       {unratedMatches.length > 0 && (
         <p class="mt-3 text-xs text-gray-500">
           Davon {unratedMatches.length} Turnierspiele ohne ELO-Wertung (mit oder gegen Spieler:innen ohne Profil auf tfvb.de).
+        </p>
+      )}
+      {rank && (
+        <p class="mt-3 text-xs text-gray-500">
+          {rank.active != null
+            ? `Platz ${nf(rank.active)} von ${nf(rank.activeTotal)} Aktiven (letzte 12 Monate), insgesamt Platz ${nf(rank.all)} von ${nf(rank.allTotal)}.`
+            : `Platz ${nf(rank.all)} von ${nf(rank.allTotal)} insgesamt, in den letzten 12 Monaten nicht aktiv.`}
         </p>
       )}
     </div>
@@ -555,17 +577,18 @@ const totalTournaments = db2Count;
       }
 
       function initChart() {
-        const chartData = eloProgression.map(([day, rating]) => ({ x: new Date(day), y: rating }));
+        const chartData = eloProgression.map(([day, rating, position]) => ({
+          x: position, y: rating, label: new Date(day).toLocaleDateString('de-DE')
+        }));
 
         if (chartData.length === 0) return;
 
         new Chart(canvas, {
           type: 'line',
           data: {
-            labels: chartData.map(point => point.x.toLocaleDateString('de-DE')),
             datasets: [{
               label: 'Combined ELO',
-              data: chartData.map(point => point.y),
+              data: chartData,
               borderColor: 'rgb(59, 130, 246)',
               backgroundColor: 'rgba(59, 130, 246, 0.1)',
               borderWidth: 2,
@@ -584,18 +607,21 @@ const totalTournaments = db2Count;
             },
             scales: {
               x: {
+                type: 'linear',
+                min: 0,
+                max: Math.max(1, chartData[chartData.length - 1].x),
+                // Datum nur an Punkten, die es gibt: 8 gleichmäßig verteilte Ziele, je der nächste Punkt
+                afterBuildTicks: axis => {
+                  const nearest = goal => chartData.reduce((a, b) => Math.abs(b.x - goal) < Math.abs(a.x - goal) ? b : a).x;
+                  const goals = Array.from({ length: 8 }, (_, i) => axis.max * i / 7);
+                  axis.ticks = [...new Set(goals.map(nearest))].map(value => ({ value }));
+                },
                 title: {
                   display: true,
                   text: 'Datum'
                 },
                 ticks: {
-                  maxTicksLimit: 10,
-                  callback: function(value, index) {
-                    if (index % Math.ceil(chartData.length / 8) === 0) {
-                      return this.getLabelForValue(value);
-                    }
-                    return '';
-                  }
+                  callback: value => chartData.find(point => point.x === value)?.label ?? ''
                 }
               },
               y: {
@@ -612,6 +638,7 @@ const totalTournaments = db2Count;
               },
               tooltip: {
                 callbacks: {
+                  title: items => items[0].raw.label,
                   label: function(context) {
                     return `ELO: ${context.parsed.y}`;
                   }
@@ -625,7 +652,7 @@ const totalTournaments = db2Count;
   </script>
 
   <!-- Load All Functionality: older competitions come from /players/<id>/history.json -->
-  <script is:inline define:vars={{ playerId: parseInt(id!), totalTournaments }}>
+  <script is:inline define:vars={{ playerId: parseInt(id!), totalTournaments, rendered: initialGroupedMatches.length }}>
     document.addEventListener('DOMContentLoaded', function() {
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const loadAllBtn = document.getElementById('load-all-btn');
@@ -661,7 +688,8 @@ const totalTournaments = db2Count;
 
       function render({ names, groups }) {
         let html = '';
-        for (const [competition, day, total, matches] of groups) {
+        // the newest competitions are already on the page
+        for (const [competition, day, total, matches] of groups.slice(rendered)) {
           html += `
             <div class="bg-white shadow rounded-lg overflow-hidden">
               <div class="px-3 py-3 sm:px-6 sm:py-4 bg-gray-50 border-b border-gray-200">

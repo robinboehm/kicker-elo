@@ -8,6 +8,9 @@ C++/Qt, liegt unverändert unter `legacy/`).
 - **Scraper** (Node/TypeScript, `src/scraper/`) lädt neue Spiele in eine SQLite-Datenbank und berechnet die ELO-Werte neu.
 - **Website** (Astro, statisch, `src/pages/`) wird aus dieser Datenbank gebaut.
 - **GitHub Action** (`.github/workflows/update.yml`) macht das jede Nacht und deployt auf GitHub Pages.
+- **Nur die Seite geändert?** Ein Push auf `master` baut und deployt sie über `.github/workflows/site.yml`
+  mit der gespeicherten Datenbank, ohne tfvb.de abzufragen. `update.yml` von Hand starten ist nur nötig,
+  wenn neue Ergebnisse sofort geholt werden sollen oder sich der Scraper geändert hat.
 
 ## Nachvollziehbarkeit der ELO-Werte
 
