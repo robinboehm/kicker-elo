@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { KickerEloDatabase } from '../database/sqlite';
 
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
-const stats = db.getStats();
+const stats = db.getStatsSince(0); // wie Startseite und Rangliste: nur Spieler:innen mit gewertetem Spiel
 db.close();
 
 // Kontaktadresse für Löschanfragen; vor dem Release eintragen.
@@ -66,7 +66,7 @@ const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
       <p class="text-gray-700">
         Die Berechnung ist identisch mit der ursprünglichen Version von kicker-elo (wheeland.de) und wird
         automatisch gegen deren Datenbank geprüft – mit einer Ausnahme: Unentschieden in Turnieren (siehe unten). Stand: {stats.matches.toLocaleString('de')} Spiele,
-        {stats.players.toLocaleString('de')} Spieler.
+        {stats.players.toLocaleString('de')} Spieler:innen.
       </p>
     </section>
 

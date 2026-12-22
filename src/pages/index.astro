@@ -5,8 +5,6 @@ import { DEFAULT_ACTIVE_YEARS, activeSince, rankOf } from '../database/ranks';
 
 // Lade Daten zur Build-Zeit
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
-// Alle Spieler mit mindestens einem Spiel, alle drei ELO-Werte aus elo_current
-const stats = db.getStats();
 // Kacheln je Zeitraum (wie die Auswahl über der Rangliste); "alle" = Gesamtzahlen
 const yearsAgo = (years: number) => Math.floor(Date.now() / 1000) - Math.round(years * 365.25 * 86400);
 const periodStats = {
@@ -16,6 +14,8 @@ const periodStats = {
   alle: db.getStatsSince(0),
 };
 const shown = periodStats['1'];
+// Gesamtzahlen oben: dieselben wie Kacheln und Rangliste bei „Alle“ (nur Spieler:innen mit gewertetem Spiel)
+const stats = periodStats.alle;
 const extendedRanking = db.getRanking('combined')
   .filter(entry => entry.matchCount > 0)
   .map(entry => ({
