@@ -58,6 +58,22 @@ const SCHEMA = [
     competition_id integer NOT NULL, place integer NOT NULL, player_id integer NOT NULL,
     primary key (competition_id, player_id))`,
   'CREATE INDEX IF NOT EXISTS placements_player_index ON placements(player_id)',
+  // Not in the C++ schema: tournament games that were a draw according to
+  // Kickertool (tfvb.de only shows winner / loser). Kept by position and
+  // players, so a re-scraped competition gets its draws back.
+  `CREATE TABLE IF NOT EXISTS tournament_draws (
+    competition_id integer NOT NULL, position integer NOT NULL,
+    p1 integer NOT NULL, p2 integer NOT NULL, p11 integer NOT NULL, p22 integer NOT NULL,
+    source text, primary key (competition_id, position))`,
+  // Which stored game a Kickertool game was matched to (no names)
+  `CREATE TABLE IF NOT EXISTS kickertool_games (
+    tournament_id text NOT NULL, competition_id integer NOT NULL, position integer NOT NULL,
+    p1 integer NOT NULL, p2 integer NOT NULL, p11 integer NOT NULL, p22 integer NOT NULL, draw integer NOT NULL,
+    primary key (tournament_id, competition_id, position))`,
+  // Kickertool tournaments already read (only ids and counts, no names)
+  `CREATE TABLE IF NOT EXISTS kickertool_tournaments (
+    id text NOT NULL, updated_at text, day_key integer, played integer, matched integer, draws integer,
+    primary key (id))`,
   'CREATE INDEX IF NOT EXISTS played_matches_player_index ON played_matches(player_id)',
   'CREATE INDEX IF NOT EXISTS played_matches_match_index ON played_matches(match_id)',
   'CREATE INDEX IF NOT EXISTS elo_combined_match_index ON elo_combined(played_match_id)',
@@ -254,6 +270,104 @@ export class ScraperDatabase {
     const ins = this.db.prepare('INSERT INTO placements (competition_id, place, player_id) VALUES (?, ?, ?)');
     for (const [place, id] of rows) ins.run(competitionId, place, id);
     return true;
+  }
+
+  /** Kickertool tournament already read, or undefined. */
+  getKickertoolTournament(id: string): { updatedAt: string; dayKey: number; played: number; matched: number } | undefined {
+    return this.db
+      .prepare('SELECT updated_at AS updatedAt, day_key AS dayKey, played, matched FROM kickertool_tournaments WHERE id = ?')
+      .get(id) as any;
+  }
+
+  saveKickertoolTournament(id: string, updatedAt: string, dayKey: number, played: number, matched: number, draws: number) {
+    this.db
+      .prepare(`INSERT INTO kickertool_tournaments (id, updated_at, day_key, played, matched, draws) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at, day_key = excluded.day_key,
+                  played = excluded.played, matched = excluded.matched, draws = excluded.draws`)
+      .run(id, updatedAt, dayKey, played, matched, draws);
+  }
+
+  /** Stored tournament games between two days (yyyymmdd) with the players' names. */
+  tournamentGames(fromDay: number, toDay: number): {
+    matchId: number; competitionId: number; dayKey: number; position: number; type: number;
+    p1: number; p2: number; p11: number; p22: number;
+    n1: string; n2: string; n11: string | null; n22: string | null;
+  }[] {
+    const name = (col: string, alias: string) =>
+      `(SELECT firstName || ' ' || lastName FROM players WHERE id = m.${col}) AS ${alias}`;
+    return this.db.prepare(`
+      SELECT m.id AS matchId, c.id AS competitionId, c.year * 10000 + c.month * 100 + c.day AS dayKey,
+             m.position, m.type, m.p1, m.p2, m.p11, m.p22,
+             ${name('p1', 'n1')}, ${name('p2', 'n2')}, ${name('p11', 'n11')}, ${name('p22', 'n22')}
+      FROM matches m JOIN competitions c ON c.id = m.competition_id
+      WHERE c.type = ? AND c.year * 10000 + c.month * 100 + c.day BETWEEN ? AND ?
+      ORDER BY c.id, m.position`).all(CompetitionType.Tournament, fromDay, toDay) as any[];
+  }
+
+  /**
+   * Marks a stored tournament game as draw (1:1) or back as tfvb.de shows it
+   * (team 1 won, 1:0). Returns true if the score changed.
+   */
+  setTournamentDraw(matchId: number, draw: boolean, source: string): boolean {
+    const m = this.db.prepare('SELECT competition_id, position, score1, score2, p1, p2, p11, p22 FROM matches WHERE id = ?').get(matchId) as any;
+    if (!m) return false;
+    if (draw) {
+      this.db.prepare(`INSERT INTO tournament_draws (competition_id, position, p1, p2, p11, p22, source) VALUES (?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(competition_id, position) DO UPDATE SET p1 = excluded.p1, p2 = excluded.p2,
+                         p11 = excluded.p11, p22 = excluded.p22, source = excluded.source`)
+        .run(m.competition_id, m.position, m.p1, m.p2, m.p11, m.p22, source);
+    } else {
+      this.db.prepare('DELETE FROM tournament_draws WHERE competition_id = ? AND position = ?').run(m.competition_id, m.position);
+    }
+    const [s1, s2] = draw ? [1, 1] : [1, 0];
+    if (m.score1 === s1 && m.score2 === s2) return false;
+    this.db.prepare('UPDATE matches SET score1 = ?, score2 = ? WHERE id = ?').run(s1, s2, matchId);
+    return true;
+  }
+
+  /** Replaces the matched games of one Kickertool tournament. */
+  setKickertoolGames(tournamentId: string, games: { matchId: number; draw: boolean }[]) {
+    this.db.prepare('DELETE FROM kickertool_games WHERE tournament_id = ?').run(tournamentId);
+    const ins = this.db.prepare(`INSERT OR REPLACE INTO kickertool_games (tournament_id, competition_id, position, p1, p2, p11, p22, draw)
+                                 SELECT ?, competition_id, position, p1, p2, p11, p22, ? FROM matches WHERE id = ?`);
+    for (const g of games) ins.run(tournamentId, g.draw ? 1 : 0, g.matchId);
+  }
+
+  /**
+   * Sets every stored tournament game that Kickertool knows to draw (1:1) or
+   * not (1:0): a draw only if all Kickertool games matched to it were draws
+   * (two tournaments can claim the same game, e.g. after a restart). Returns
+   * the number of changed games.
+   */
+  reconcileTournamentDraws(): number {
+    const claims = this.db.prepare(`
+      SELECT m.id AS matchId, MIN(k.draw) AS draw, GROUP_CONCAT(k.tournament_id) AS sources
+      FROM kickertool_games k
+      JOIN matches m ON m.competition_id = k.competition_id AND m.position = k.position
+        AND m.p1 = k.p1 AND m.p2 = k.p2 AND m.p11 = k.p11 AND m.p22 = k.p22
+      GROUP BY m.id`).all() as { matchId: number; draw: number; sources: string }[];
+    let changed = 0;
+    const claimed = new Set<number>();
+    for (const c of claims) {
+      claimed.add(c.matchId);
+      if (this.setTournamentDraw(c.matchId, c.draw === 1, `kickertool:${c.sources}`)) changed++;
+    }
+    // draws whose Kickertool game is gone
+    const orphans = this.db.prepare(`
+      SELECT m.id AS matchId FROM tournament_draws d
+      JOIN matches m ON m.competition_id = d.competition_id AND m.position = d.position`).all() as { matchId: number }[];
+    for (const o of orphans) {
+      if (!claimed.has(o.matchId) && this.setTournamentDraw(o.matchId, false, '')) changed++;
+    }
+    return changed;
+  }
+
+  /** Draws of a competition by position, with the players they were recorded for ("p1,p2,p11,p22"). */
+  tournamentDraws(competitionId: number): Map<number, string> {
+    const rows = this.db
+      .prepare('SELECT position, p1, p2, p11, p22 FROM tournament_draws WHERE competition_id = ?')
+      .all(competitionId) as any[];
+    return new Map(rows.map(r => [r.position, `${r.p1},${r.p2},${r.p11},${r.p22}`]));
   }
 
   /** Runs `fn` in one transaction (used to store one scraped game atomically). */

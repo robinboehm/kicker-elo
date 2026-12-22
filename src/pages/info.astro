@@ -65,13 +65,21 @@ const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
       </p>
       <p class="text-gray-700">
         Die Berechnung ist identisch mit der ursprünglichen Version von kicker-elo (wheeland.de) und wird
-        automatisch gegen deren Datenbank geprüft. Stand: {stats.matches.toLocaleString('de')} Spiele,
+        automatisch gegen deren Datenbank geprüft – mit einer Ausnahme: Unentschieden in Turnieren (siehe unten). Stand: {stats.matches.toLocaleString('de')} Spiele,
         {stats.players.toLocaleString('de')} Spieler.
       </p>
     </section>
 
     <section class="space-y-3">
       <h2 class="text-xl font-semibold text-gray-900">Unterschiede zu wheeland.de</h2>
+      <p class="text-gray-700">
+        <strong>Unentschieden in Turnieren:</strong> tfvb.de zeigt Turnierspiele nur als „Gewinner / Verlierer“,
+        ein Unentschieden (z. B. in Schweizer-System-Vorrunden) steht dort als Sieg eines Teams. Seit 2025 laufen
+        die Berliner Turniere über Kickertool, das das echte Ergebnis kennt. Wir gleichen jede Nacht die
+        Ergebnisseiten von Kickerfreude, Tante Käthe und TFVB auf live.kickertool3.de mit den Spielen von tfvb.de ab
+        (Datum und Namen beider Teams) und werten Unentschieden als 0,5. Spiele vor 2025 und Turniere, die sich
+        nicht eindeutig zuordnen lassen, bleiben wie auf tfvb.de.
+      </p>
       <p class="text-gray-700">
         Gleiche Berechnung, aber vollständigere Daten: Spieltage werden hier auch dann neu gelesen, wenn auf
         tfvb.de später Ergebnisse nachgetragen oder korrigiert werden. Die alte Version hat jeden Spieltag nur

@@ -14,6 +14,15 @@ import { CompetitionType } from '../types/database.js';
 import { ScraperDatabase } from './database.js';
 import { Downloader } from './downloader.js';
 import {
+  KICKERTOOL_API,
+  matchGames,
+  normName,
+  parseResultPage,
+  parseTournament,
+  type KtTournamentRef,
+  type StoredGame
+} from './kickertool.js';
+import {
   scrapeLeagueGame,
   scrapeLeagueSeason,
   scrapeTournament,
@@ -61,6 +70,9 @@ export function absolute(href: string, base: string): string {
 
 
 
+/** "p1,p2,p11,p22" as stored in tournament_draws, from scraped player ids */
+const drawKey = (ids: number[]) => (ids.length === 2 ? `${ids[0]},${ids[1]},0,0` : `${ids[0]},${ids[2]},${ids[1]},${ids[3]}`);
+
 function sameMatches(a: ScrapedCompetition['matches'], b: ScrapedCompetition['matches']): boolean {
   const key = (m: ScrapedCompetition['matches'][number]) => `${m.position}|${m.score1}|${m.score2}|${m.playerIds.join(',')}`;
   return a.length === b.length && a.every((m, i) => key(m) === key(b[i]));
@@ -90,6 +102,11 @@ function store(db: ScraperDatabase, tfvbId: number, type: CompetitionType, c: Sc
     if (c.placements && db.setPlacements(competitionId, c.placements)) {
       console.log(`  ${tfvbId}: final standings stored (${c.placements.length} places)`);
     }
+    // tfvb.de shows draws as a win of one team; keep the draws found on Kickertool
+    if (type === CompetitionType.Tournament && existing) {
+      const draws = db.tournamentDraws(competitionId);
+      if (draws.size > 0) c = { ...c, matches: c.matches.map(m => (draws.get(m.position) === drawKey(m.playerIds) ? { ...m, score1: 1, score2: 1 } : m)) };
+    }
     if (existing && existing.matches.length > 0) {
       if (!replace || c.matches.length === 0 || sameMatches(existing.matches, c.matches)) return 0;
       console.log(`  ${tfvbId}: matches changed online (${existing.matches.length} -> ${c.matches.length}), replacing`);
@@ -102,6 +119,74 @@ function store(db: ScraperDatabase, tfvbId: number, type: CompetitionType, c: Sc
     }
     return c.matches.length;
   });
+}
+
+/** yyyymmdd of today minus/plus `days` */
+const shiftDay = (dayKey: number, days: number) => {
+  const d = new Date(Date.UTC(Math.floor(dayKey / 10000), (Math.floor(dayKey / 100) % 100) - 1, dayKey % 100) + days * 86400_000);
+  return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+};
+
+/**
+ * Reads the finished tournaments of the given Kickertool result pages and
+ * marks the matching stored tfvb.de games as draws (see kickertool.ts).
+ * Tournaments are read again when they changed, or while not all of their
+ * games are matched and they are at most `recheckDays` old (tfvb.de often
+ * publishes the results some days later).
+ */
+async function syncKickertool(db: ScraperDatabase, downloader: Downloader, slugs: string[], recheckDays: number) {
+  let changed = 0, failures = 0, read = 0;
+  const today = (() => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); })();
+  const recheckFrom = shiftDay(today, -recheckDays);
+  const seen = new Set<string>();
+  for (const slug of slugs) {
+    let refs: KtTournamentRef[];
+    try {
+      refs = parseResultPage(JSON.parse(await downloader.fetchText(`${KICKERTOOL_API}/page/${encodeURIComponent(slug)}`)));
+    } catch (e) {
+      failures++;
+      console.error(`Kickertool page ${slug} failed: ${e}`);
+      continue;
+    }
+    for (const ref of refs) {
+      if (ref.state !== 'finished' || seen.has(ref.id)) continue;
+      seen.add(ref.id);
+      const prev = db.getKickertoolTournament(ref.id);
+      const due = !prev || prev.updatedAt !== ref.updatedAt || (prev.matched < prev.played && prev.dayKey >= recheckFrom);
+      if (!due) continue;
+      let t;
+      try {
+        t = parseTournament(JSON.parse(await downloader.fetchText(`${KICKERTOOL_API}/tournaments/${encodeURIComponent(ref.id)}`)));
+      } catch (e) {
+        failures++;
+        console.error(`Kickertool tournament ${ref.id} failed: ${e}`);
+        continue;
+      }
+      read++;
+      if (!t) continue;
+      const tournament = t;
+      const stored: StoredGame[] = db.tournamentGames(shiftDay(t.dayKey, -1), shiftDay(t.dayKey, 1)).map(g => ({
+        matchId: g.matchId,
+        competitionId: g.competitionId,
+        dayKey: g.dayKey,
+        position: g.position,
+        teams: (g.type === 1 ? [[g.n1], [g.n2]] : [[g.n1, g.n11], [g.n2, g.n22]])
+          .map(team => team.map(n => normName(n ?? '')).sort()) as [string[], string[]],
+      }));
+      const matched = matchGames(tournament, stored);
+      const games = matched.flatMap((g, i) => (g ? [{ matchId: g.matchId, draw: tournament.games[i].draw }] : []));
+      const draws = games.filter(g => g.draw).length;
+      db.transaction(() => {
+        db.setKickertoolGames(ref.id, games);
+        db.saveKickertoolTournament(ref.id, ref.updatedAt, tournament.dayKey, tournament.games.length, games.length, draws);
+      });
+      console.log(`Kickertool ${slug} ${tournament.dayKey} ${tournament.name}: ${games.length}/${tournament.games.length} games matched, ${draws} draws`);
+    }
+  }
+  // also after a re-scrape of tfvb.de, so always
+  changed = db.transaction(() => db.reconcileTournamentDraws());
+  console.log(`Kickertool: ${read} tournaments read, ${changed} games changed`);
+  return { changed, failures };
 }
 
 async function main() {
@@ -118,6 +203,8 @@ async function main() {
     .option('--refresh-days <days>', 're-scrape stored competitions of the last N days and replace changed matches', '0')
     .option('--backfill-unrated', 'also read all stored tournaments of the given seasons, but only to store games without rating and final standings (rated matches stay untouched)')
     .option('-r, --recompute', 'force recomputation of ELO')
+    .option('--kickertool <path>', 'file with Kickertool result page slugs (live.kickertool3.de/<slug>), one per line: draws of tournament games')
+    .option('--kickertool-recheck-days <days>', 'read Kickertool tournaments of the last N days again while not all games are matched', '60')
     .option('--names <path>', 'file with fixed player names (privacy requests, renames), applied after scraping')
     .parse();
 
@@ -222,6 +309,13 @@ async function main() {
           console.error(`Tournament page ${page} failed: ${e}`);
         }
       }
+    }
+
+    if (opts.kickertool) {
+      const slugs = readSourceFiles([opts.kickertool]);
+      const r = await syncKickertool(db, downloader, slugs, parseInt(opts.kickertoolRecheckDays, 10) || 0);
+      failures += r.failures;
+      if (r.changed > 0) changed = true;
     }
 
     if (opts.names) {

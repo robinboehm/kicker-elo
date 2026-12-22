@@ -23,6 +23,10 @@ on:
         description: 'Read all stored tournaments of these seasons again, only to add games with players without profile and final standings (no ELO change)'
         type: boolean
         default: false
+      notify:
+        description: 'Send the Telegram notifications (off for runs that change many old games)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write # upload the database to the release
@@ -69,6 +73,7 @@ jobs:
           npm run scrape -- "$DB" \
             -l sources/tfvb-league.sources \
             --names sources/player-names.tsv \
+            --kickertool sources/kickertool.sources \
             -t ${{ inputs.tournament_seasons || '23 24' }} \
             --refresh-days ${{ inputs.refresh_days || '45' }} \
             ${{ inputs.backfill_unrated && '--backfill-unrated' || '' }}
@@ -103,7 +108,7 @@ jobs:
       # Telegram notifications are sent by an n8n workflow, which reads
       # /changes.json. Subscribers live only in n8n, not in this repository.
       - name: Notify n8n
-        if: env.N8N_WEBHOOK_URL != ''
+        if: env.N8N_WEBHOOK_URL != '' && (github.event_name != 'workflow_dispatch' || inputs.notify)
         run: |
           curl -fsS --retry 3 -X POST "$N8N_WEBHOOK_URL" \
             -H 'Content-Type: application/json' \
