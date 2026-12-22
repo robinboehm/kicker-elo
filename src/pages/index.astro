@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { KickerEloDatabase } from '../database/sqlite';
+import { DEFAULT_ACTIVE_YEARS, activeSince, rankOf } from '../database/ranks';
 
 // Lade Daten zur Build-Zeit
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
@@ -26,11 +27,8 @@ const extendedRanking = db.getRanking('combined')
 db.close();
 
 // Standard: nur wer in den letzten 12 Monaten ein gewertetes Spiel hatte (umschaltbar)
-const DEFAULT_ACTIVE_YEARS = 1;
-const activeSince = (years: number) => Math.floor(Date.now() / 1000) - Math.round(years * 365.25 * 86400);
-// Platz = 1 + Anzahl mit höherer Gesamt-ELO: Gleichstand teilt sich den Platz (wie im Wrapped)
 const withRanks = <T extends { combinedRating: number }>(list: T[]) =>
-  list.map((e) => ({ ...e, rank: 1 + list.filter((o) => o.combinedRating > e.combinedRating).length }));
+  list.map((e) => ({ ...e, rank: rankOf(list.map((o) => o.combinedRating), e.combinedRating) }));
 const initialRanking = withRanks(
   extendedRanking.filter((e) => (e.lastPlayed ?? 0) >= activeSince(DEFAULT_ACTIVE_YEARS))
 );
