@@ -37,6 +37,34 @@ const TOURNAMENT_OVERVIEW: Record<TournamentSource, string> = {
   [TournamentSource.DTFB]: 'https://dtfb.de/wettbewerbe/turnierserie/turnierergebnisse'
 };
 
+/** Reads sources/player-merges.tsv: "old id<TAB>kept id", # comments. */
+export function readMergeFile(path: string): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const raw of readFileSync(path, 'utf-8').split('\n')) {
+    const line = raw.replace(/#.*/, '').trim();
+    if (!line) continue;
+    const [from, to] = line.split(/\s+/).map(Number);
+    if (!(from > 0 && to > 0) || from === to) throw new Error(`${path}: invalid line "${raw}"`);
+    out.set(from, to);
+  }
+  return out;
+}
+
+/** Duplicate profiles (see --merges): old id -> kept id, applied to everything scraped. */
+let merges = new Map<number, number>();
+const merged = (id: number) => merges.get(id) ?? id;
+function applyMerges(c: ScrapedCompetition): ScrapedCompetition {
+  if (merges.size === 0) return c;
+  const ids = (l: number[]) => l.map(merged);
+  return {
+    ...c,
+    players: c.players.filter(p => !merges.has(p.id)),
+    matches: c.matches.map(m => ({ ...m, playerIds: ids(m.playerIds) })),
+    unrated: c.unrated?.map(m => ({ ...m, playerIds: ids(m.playerIds) })),
+    placements: c.placements?.map(p => ({ ...p, playerIds: ids(p.playerIds) })),
+  };
+}
+
 /** Reads sources/player-names.tsv: "id<TAB>first<TAB>last", # comments. */
 export function readNameFile(path: string): { id: number; firstName: string; lastName: string }[] {
   const out: { id: number; firstName: string; lastName: string }[] = [];
@@ -86,6 +114,7 @@ function sameMatches(a: ScrapedCompetition['matches'], b: ScrapedCompetition['ma
  * Returns the number of matches written (0 = nothing changed).
  */
 function store(db: ScraperDatabase, tfvbId: number, type: CompetitionType, c: ScrapedCompetition, replace = false): number {
+  c = applyMerges(c);
   return db.transaction(() => {
     for (const p of c.players) db.addPlayer(p.id, p.firstName, p.lastName);
     const existing = db.getCompetition(tfvbId, type);
@@ -205,6 +234,7 @@ async function main() {
     .option('-r, --recompute', 'force recomputation of ELO')
     .option('--kickertool <path>', 'file with Kickertool result page slugs (live.kickertool3.de/<slug>), one per line: draws of tournament games')
     .option('--kickertool-recheck-days <days>', 'read Kickertool tournaments of the last N days again while not all games are matched', '60')
+    .option('--merges <path>', 'file with duplicate profiles of one person (old id, kept id), applied before scraping')
     .option('--names <path>', 'file with fixed player names (privacy requests, renames), applied after scraping')
     .parse();
 
@@ -221,6 +251,12 @@ async function main() {
   const downloader = new Downloader(parseInt(opts.delay, 10));
   let changed = false;
   let failures = 0;
+  if (opts.merges) {
+    merges = readMergeFile(opts.merges);
+    const n = db.mergePlayers(merges);
+    console.log(`Merged duplicate profiles from ${opts.merges}: ${n} rows changed`);
+    if (n > 0) changed = true;
+  }
   const refreshDays = parseInt(opts.refreshDays, 10) || 0;
   const dayKey = (days: number) => {
     if (!(days > 0)) return Infinity;

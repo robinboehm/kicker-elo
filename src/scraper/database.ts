@@ -221,6 +221,32 @@ export class ScraperDatabase {
     return changed;
   }
 
+  /**
+   * Merges duplicate profiles of one person: every game, placement and draw of
+   * the old id moves to the kept id and the old profile is removed. Returns the
+   * number of rows changed (0 when already merged). ELO needs a recompute.
+   */
+  mergePlayers(merges: Map<number, number>): number {
+    let changed = 0;
+    this.transaction(() => {
+      for (const [from, to] of merges) {
+        const both = this.db.prepare(`SELECT count(*) AS n FROM matches WHERE ? IN (p1, p2, p11, p22) AND ? IN (p1, p2, p11, p22)`).get(from, to) as { n: number };
+        if (both.n > 0) throw new Error(`Cannot merge ${from} into ${to}: ${both.n} games with both`);
+        for (const t of ['matches', 'unrated_matches', 'tournament_draws', 'kickertool_games']) {
+          for (const c of ['p1', 'p2', 'p11', 'p22']) changed += this.db.prepare(`UPDATE ${t} SET ${c} = ? WHERE ${c} = ?`).run(to, from).changes;
+        }
+        changed += this.db.prepare('UPDATE OR IGNORE placements SET player_id = ? WHERE player_id = ?').run(to, from).changes;
+        this.db.prepare('DELETE FROM placements WHERE player_id = ?').run(from);
+        if (this.db.prepare('SELECT 1 FROM players WHERE id = ?').get(from)) {
+          // derived tables reference the old profile; main() recomputes them
+          for (const t of ['elo_separate', 'elo_combined', 'player_vs_player_stats', 'elo_current', 'played_matches']) this.db.exec(`DELETE FROM ${t}`);
+          changed += this.db.prepare('DELETE FROM players WHERE id = ?').run(from).changes;
+        }
+      }
+    });
+    return changed;
+  }
+
   /** Replaces the unrated (display only) games of a competition. Returns true if something changed. */
   setUnratedMatches(
     competitionId: number,

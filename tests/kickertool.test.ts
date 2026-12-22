@@ -71,3 +71,21 @@ test('Kickertool: draws are stored, survive a re-scrape and conflicting claims a
   assert.deepEqual(scores()[0], { position: 0, score1: 1, score2: 0 });
   db.close();
 });
+
+test('Duplicate profiles are merged into the kept id', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'merge-')), 'db.sqlite');
+  const db = new ScraperDatabase(path, 18, 24);
+  db.addPlayer(1, 'Dennis', 'Höning');
+  db.addPlayer(2, 'Dennis', 'Höning');
+  db.addPlayer(3, 'Ada', 'Lovelace');
+  const cid = db.addCompetition(1, CompetitionType.Tournament, 'T', { year: 2019, month: 1, day: 1, hour: 12, minute: 0 });
+  db.addSingleMatch(cid, 0, 1, 0, 1, 3);
+  db.recompute();
+  assert.ok(db.mergePlayers(new Map([[1, 2]])) > 0);
+  assert.equal(db.mergePlayers(new Map([[1, 2]])), 0, 'already merged');
+  db.recompute();
+  const r = new Database(path, { readonly: true });
+  assert.deepEqual(r.prepare('SELECT p1, p2 FROM matches').all(), [{ p1: 2, p2: 3 }]);
+  assert.deepEqual(r.prepare('SELECT id FROM players ORDER BY id').all(), [{ id: 2 }, { id: 3 }]);
+  db.close();
+});
