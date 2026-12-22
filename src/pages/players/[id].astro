@@ -4,6 +4,7 @@ import { KickerEloDatabase } from '../../database/sqlite';
 import { combinedRanks } from '../../database/ranks';
 import { shapeIndices } from '../../database/downsample';
 import { CURRENT_WRAPPED_YEAR, wrappedData } from '../../database/wrapped';
+import { telegramFollowUrl } from '../../telegram';
 
 const MAX_CHART_POINTS = 100;
 
@@ -160,10 +161,19 @@ const totalTournaments = db2Count;
 
 <Layout title={`${player.firstName} ${player.lastName} - Kicker ELO`}>
   <div class="space-y-4 sm:space-y-6">
-    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
         👤 {player.firstName} {player.lastName}
       </h1>
+      <a
+        href={telegramFollowUrl(`${player.firstName} ${player.lastName}`.trim())}
+        target="_blank"
+        rel="noopener"
+        class="inline-flex items-center justify-center gap-2 self-start sm:self-auto rounded-full bg-sky-500 hover:bg-sky-600 text-white text-sm font-semibold px-4 py-2 no-underline whitespace-nowrap"
+        title="Öffnet den Telegram-Bot mit der fertigen Nachricht „ELO folgen …“ – nur noch absenden"
+      >
+        🔔 Per Telegram folgen
+      </a>
     </div>
 
     {hasWrapped && (

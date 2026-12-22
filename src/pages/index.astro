@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { KickerEloDatabase } from '../database/sqlite';
+import { TELEGRAM_BOT, TELEGRAM_BOT_URL } from '../telegram';
 import { DEFAULT_ACTIVE_YEARS, activeSince, rankOf } from '../database/ranks';
 
 // Lade Daten zur Build-Zeit
@@ -45,6 +46,20 @@ const initialRanking = withRanks(
         Aktuelle ELO-Ratings basierend auf {stats.matches.toLocaleString('de')} Spielen von {stats.players.toLocaleString('de')} Spieler:innen
       </p>
     </div>
+
+    <a
+      href={TELEGRAM_BOT_URL}
+      target="_blank"
+      rel="noopener"
+      class="flex items-center gap-3 sm:gap-4 rounded-lg p-4 sm:p-5 bg-sky-500 hover:bg-sky-600 text-white shadow no-underline"
+    >
+      <span class="text-3xl" aria-hidden="true">📲</span>
+      <span class="flex-1 min-w-0">
+        <span class="block font-bold text-base sm:text-lg">ELO-Updates per Telegram</span>
+        <span class="block text-sm opacity-90">Folge dir oder anderen und bekomm nach dem nächtlichen Update eine Nachricht. Fragen zu Rangliste und Direktvergleichen beantwortet der Bot auch.</span>
+      </span>
+      <span class="hidden sm:inline font-semibold whitespace-nowrap">@{TELEGRAM_BOT} →</span>
+    </a>
 
     <!-- Stats Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-6">

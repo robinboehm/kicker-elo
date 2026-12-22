@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { KickerEloDatabase } from '../database/sqlite';
+import { TELEGRAM_BOT, TELEGRAM_BOT_URL } from '../telegram';
 
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
 const stats = db.getStatsSince(0); // wie Startseite und Rangliste: nur Spieler:innen mit gewertetem Spiel
@@ -114,10 +115,19 @@ const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
     <section class="space-y-3">
       <h2 class="text-xl font-semibold text-gray-900">Telegram-Bot und Benachrichtigungen</h2>
       <p class="text-gray-700">
-        Der Telegram-Bot des 1. TFC Berlin beantwortet Fragen zu ELO-Werten, Rangliste und Direktvergleichen.
+        Der Telegram-Bot des 1. TFC Berlin,
+        <a class="text-blue-600 hover:underline" href={TELEGRAM_BOT_URL} target="_blank" rel="noopener">@{TELEGRAM_BOT}</a>,
+        beantwortet Fragen zu ELO-Werten, Rangliste und Direktvergleichen.
         Wer möchte, kann einem Spieler folgen („ELO folgen &lt;Name&gt;“) und bekommt nach dem nächtlichen
         Update eine Privatnachricht, wenn sich dessen Werte ändern. Dafür wird nur die Telegram-Nutzer-ID mit
         der Spieler-ID gespeichert; „ELO abmelden“ löscht den Eintrag sofort.
+      </p>
+      <p class="text-gray-700">
+        Am schnellsten geht das über den Button <strong>„🔔 Per Telegram folgen“</strong> oben auf jeder Spielerseite:
+        Er öffnet den Chat mit dem Bot und trägt die Nachricht „ELO folgen &lt;Name&gt;“ schon ein – nur noch
+        absenden. Der Link funktioniert wie ein mailto-Link, z. B.
+        <code>t.me/{TELEGRAM_BOT}?text=ELO%20folgen%20Max%20Mustermann</code>, und braucht die Telegram-App oder
+        Telegram Web.
       </p>
       <p class="text-gray-700">
         Für eigene Auswertungen gibt es die Daten als JSON:
