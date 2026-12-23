@@ -2,16 +2,19 @@
 # site (site.yml). Changes to the site alone do not need this workflow: a push
 # to master deploys them through site.yml with the stored database.
 #
-# The SQLite database is too big to commit on every run, so it lives as an
-# asset of the GitHub release "database" (db-tfvb.sqlite.gz). Each run
-# downloads it, scrapes, and uploads the new version (the previous one is kept
-# as db-tfvb.previous.sqlite.gz).
+# The SQLite databases are too big to commit on every run, so they live as
+# assets of a GitHub release "database" (see .github/scripts/data.sh): in the
+# private repository robinboehm/kicker-elo-data once the secret DATA_TOKEN is
+# set (a token with write access to that repository), otherwise in this public
+# repository. Each run downloads Berlin's database (db-tfvb.sqlite.gz),
+# scrapes, and uploads the new version (the previous one is kept as
+# db-tfvb.previous.sqlite.gz).
 #
 # After Berlin, the same run updates the other ratings (see src/regions.ts),
 # each with its own database asset. They never hold up Berlin: their steps may
-# fail without failing the run. Their databases hold names from outside Berlin
-# and the release is public, so each runs only once switched on with a
-# repository variable (Settings > Variables): ENABLE_MTFV / ENABLE_DE = true.
+# fail without failing the run. Their databases hold names from outside Berlin,
+# so they are only collected in the private repository. Whether the site shows
+# them is decided separately in site.yml (PUBLISH_MTFV / PUBLISH_DE).
 #   db-mtfv.sqlite.gz  Mitteldeutschland (mtfv.de)
 #   db-de.sqlite.gz    Deutschland (DTFB calendar via Kickertool + the Landesverbände above,
 #                      players by DTFB license); de-cache.sqlite.gz keeps the Kickertool downloads
@@ -60,6 +63,7 @@ jobs:
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -75,7 +79,7 @@ jobs:
 
       - name: Download database
         run: |
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DB.gz" --output "$DB.gz"
+          .github/scripts/data.sh get "$DB.gz"
           gunzip -k "$DB.gz"
           mv "$DB.gz" db-tfvb.previous.sqlite.gz
 
@@ -108,18 +112,18 @@ jobs:
         run: |
           sqlite3 "$DB" 'VACUUM'
           gzip -9 -k -f "$DB"
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$DB.gz" db-tfvb.previous.sqlite.gz public/changes.json --clobber
+          .github/scripts/data.sh put "$DB.gz" db-tfvb.previous.sqlite.gz public/changes.json
 
       # ---- Mitteldeutschland (mtfv.de): league seasons are discovered each run
       # The first full scrape (all seasons since 2009) takes hours and is done by hand;
       # without a stored database this step does nothing.
       - name: MTFV – scrape
-        if: vars.ENABLE_MTFV == 'true'
+        if: env.DATA_TOKEN != ''
         continue-on-error: true
         timeout-minutes: 40
         run: |
-          if ! gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern db-mtfv.sqlite.gz --output db-mtfv.sqlite.gz; then
-            echo "no MTFV database in the release yet, skipped"; exit 0
+          if ! .github/scripts/data.sh get db-mtfv.sqlite.gz; then
+            echo "no MTFV database stored yet, skipped"; exit 0
           fi
           gunzip -f db-mtfv.sqlite.gz
           npx tsx src/scraper/discover-sources.ts sources/mtfv-league.sources mtfv
@@ -135,17 +139,17 @@ jobs:
           npm run verify:elo -- db-mtfv.sqlite
           sqlite3 db-mtfv.sqlite 'VACUUM'
           gzip -9 -k -f db-mtfv.sqlite
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" db-mtfv.sqlite.gz --clobber
+          .github/scripts/data.sh put db-mtfv.sqlite.gz
 
       # ---- Deutschland: rebuilt every run from the Kickertool cache and the databases above
       - name: Deutschland – build
-        if: vars.ENABLE_DE == 'true'
+        if: env.DATA_TOKEN != ''
         continue-on-error: true
         timeout-minutes: 40
         run: |
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern de-cache.sqlite.gz --output de-cache.sqlite.gz &&
+          .github/scripts/data.sh get de-cache.sqlite.gz &&
             gunzip -f de-cache.sqlite.gz || echo "no Kickertool cache yet, downloading everything"
-          [ -f db-mtfv.sqlite ] || { gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern db-mtfv.sqlite.gz --output db-mtfv.sqlite.gz && gunzip -f db-mtfv.sqlite.gz; } || true
+          [ -f db-mtfv.sqlite ] || { .github/scripts/data.sh get db-mtfv.sqlite.gz && gunzip -f db-mtfv.sqlite.gz; } || true
           set +e
           npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
             --region berlin:Berlin="$DB" --region mtfv:MTFV=db-mtfv.sqlite
@@ -155,11 +159,12 @@ jobs:
           npm run verify:elo -- db-de.sqlite
           sqlite3 db-de.sqlite 'VACUUM'
           gzip -9 -k -f db-de.sqlite de-cache.sqlite
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" db-de.sqlite.gz de-cache.sqlite.gz --clobber
+          .github/scripts/data.sh put db-de.sqlite.gz de-cache.sqlite.gz
 
   site:
     needs: update
     uses: ./.github/workflows/site.yml
+    secrets: inherit
 
   notify:
     needs: site

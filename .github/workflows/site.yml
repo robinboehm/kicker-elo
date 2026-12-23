@@ -42,6 +42,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     env:
       GH_TOKEN: ${{ github.token }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
     steps:
       # always the newest code: the nightly run starts long before it gets here
       - uses: actions/checkout@v4
@@ -60,19 +61,25 @@ jobs:
 
       - name: Download database
         run: |
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DB.gz"
+          .github/scripts/data.sh get "$DB.gz"
           gunzip "$DB.gz"
 
-      # the other ratings (src/regions.ts); a missing one is left out of the site
+      # the other ratings (src/regions.ts), each only once released for the site
+      # with a repository variable (Settings > Variables): PUBLISH_MTFV / PUBLISH_DE = true.
+      # Without it the database stays in the private repository; a missing one is left out.
       - name: Download other ratings
+        env:
+          PUBLISH: >-
+            ${{ vars.PUBLISH_MTFV == 'true' && 'db-mtfv.sqlite' || '' }}
+            ${{ vars.PUBLISH_DE == 'true' && 'db-de.sqlite' || '' }}
         run: |
-          for db in db-mtfv.sqlite db-de.sqlite; do
-            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$db.gz" && gunzip "$db.gz" || echo "$db not available"
+          for db in $PUBLISH; do
+            .github/scripts/data.sh get "$db.gz" && gunzip "$db.gz" || echo "$db not available"
           done
 
       - name: Download ELO changes of the last update (/changes.json)
         run: |
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern changes.json --dir public ||
+          .github/scripts/data.sh get changes.json public ||
             curl -fsS https://elo.tfcb.de/changes.json -o public/changes.json
 
       - name: Build site
