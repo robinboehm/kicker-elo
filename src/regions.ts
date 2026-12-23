@@ -5,8 +5,9 @@ import { existsSync } from 'node:fs';
  * the same schema. Berlin is the default and keeps the root URLs (/players/<id>/),
  * the others live under their base path (/mtfv/players/<id>/).
  *
- * hidden: built and reachable by URL, but not in the switcher and not indexed
- * (until the Landesverband / DTFB agreed).
+ * hidden: built and reachable by URL, but linked nowhere (not in the switcher,
+ * no links from public pages) and not indexed, until the Landesverband / DTFB
+ * agreed. The URLs can be guessed: this hides, it does not protect.
  */
 export interface Region {
   id: string;
@@ -30,6 +31,18 @@ export interface Region {
 export const REGIONS: Region[] = [
   { id: 'berlin', name: 'Berlin', base: '', db: './db-tfvb.sqlite', hidden: false, source: 'tfvb.de', wrapped: true, telegram: true, sinceYear: 2007 },
   { id: 'mtfv', name: 'Mitteldeutschland', base: '/mtfv', db: './db-mtfv.sqlite', hidden: true, source: 'mtfv.de' },
+  // the other DTFB Landesverbände: each appears once a crawler fills its database (db-<id>.sqlite)
+  { id: 'hamburg', name: 'Hamburg', base: '/hamburg', db: './db-hamburg.sqlite', hidden: true, source: 'kickern-hamburg.de' },
+  { id: 'nrw', name: 'Nordrhein-Westfalen', base: '/nrw', db: './db-nrw.sqlite', hidden: true, source: 'nwtfv.com' },
+  { id: 'niedersachsen', name: 'Niedersachsen', base: '/niedersachsen', db: './db-niedersachsen.sqlite', hidden: true, source: 'ntfv.de' },
+  { id: 'saarland', name: 'Saarland', base: '/saarland', db: './db-saarland.sqlite', hidden: true, source: 'stfv.de' },
+  { id: 'schleswig-holstein', name: 'Schleswig-Holstein', base: '/schleswig-holstein', db: './db-schleswig-holstein.sqlite', hidden: true, source: 'tfvsh.de' },
+  { id: 'bremen', name: 'Bremen', base: '/bremen', db: './db-bremen.sqlite', hidden: true, source: 'kickern-bremen.de' },
+  { id: 'hessen', name: 'Hessen', base: '/hessen', db: './db-hessen.sqlite', hidden: true, source: 'tfvh.de' },
+  { id: 'baden-wuerttemberg', name: 'Baden-Württemberg', base: '/baden-wuerttemberg', db: './db-baden-wuerttemberg.sqlite', hidden: true, source: 'tfvbw.de' },
+  { id: 'bayern', name: 'Bayern', base: '/bayern', db: './db-bayern.sqlite', hidden: true, source: 'btfv.de' },
+  { id: 'rheinland-pfalz', name: 'Rheinland-Pfalz', base: '/rheinland-pfalz', db: './db-rheinland-pfalz.sqlite', hidden: true, source: 'rptfv.de' },
+  { id: 'mecklenburg-vorpommern', name: 'Mecklenburg-Vorpommern', base: '/mecklenburg-vorpommern', db: './db-mecklenburg-vorpommern.sqlite', hidden: true, source: 'tlvmv.de' },
   { id: 'de', name: 'Deutschland', base: '/de', db: './db-de.sqlite', hidden: true, source: 'Kickertool und den Landesverbänden', national: true },
 ];
 

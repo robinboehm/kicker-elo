@@ -13,8 +13,8 @@
 # After Berlin, the same run updates the other ratings (see src/regions.ts),
 # each with its own database asset. They never hold up Berlin: their steps may
 # fail without failing the run. Their databases hold names from outside Berlin,
-# so they are only collected in the private repository. Whether the site shows
-# them is decided separately in site.yml (PUBLISH_MTFV / PUBLISH_DE).
+# so they are only collected in the private repository. The site builds each
+# stored one; those still marked hidden in src/regions.ts only under their URL.
 #   db-mtfv.sqlite.gz  Mitteldeutschland (mtfv.de)
 #   db-de.sqlite.gz    Deutschland (DTFB calendar via Kickertool + the Landesverbände above,
 #                      players by DTFB license); de-cache.sqlite.gz keeps the Kickertool downloads

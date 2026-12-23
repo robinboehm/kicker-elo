@@ -64,16 +64,11 @@ jobs:
           .github/scripts/data.sh get "$DB.gz"
           gunzip "$DB.gz"
 
-      # the other ratings (src/regions.ts), each only once released for the site
-      # with a repository variable (Settings > Variables): PUBLISH_MTFV / PUBLISH_DE = true.
-      # Without it the database stays in the private repository; a missing one is left out.
+      # the other ratings (src/regions.ts): every database that is stored is built,
+      # hidden ones under their URL only (not linked, not indexed); a missing one is left out
       - name: Download other ratings
-        env:
-          PUBLISH: >-
-            ${{ vars.PUBLISH_MTFV == 'true' && 'db-mtfv.sqlite' || '' }}
-            ${{ vars.PUBLISH_DE == 'true' && 'db-de.sqlite' || '' }}
         run: |
-          for db in $PUBLISH; do
+          for db in $(grep -oE "db-[a-z-]+\.sqlite" src/regions.ts | sort -u | grep -vx "$DB"); do
             .github/scripts/data.sh get "$db.gz" && gunzip "$db.gz" || echo "$db not available"
           done
 
