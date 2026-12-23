@@ -10,7 +10,11 @@ name: Update ratings and deploy
 
 on:
   schedule:
+    # GitHub often starts scheduled runs hours late, so also morning and evening;
+    # a run without new games sends no notification
     - cron: '17 3 * * *' # 04:17 / 05:17 Berlin
+    - cron: '47 7 * * *' # 08:47 / 09:47 Berlin
+    - cron: '47 17 * * *' # 18:47 / 19:47 Berlin
   workflow_dispatch:
     inputs:
       refresh_days:
