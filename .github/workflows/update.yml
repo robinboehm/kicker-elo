@@ -9,7 +9,9 @@
 #
 # After Berlin, the same run updates the other ratings (see src/regions.ts),
 # each with its own database asset. They never hold up Berlin: their steps may
-# fail without failing the run.
+# fail without failing the run. Their databases hold names from outside Berlin
+# and the release is public, so each runs only once switched on with a
+# repository variable (Settings > Variables): ENABLE_MTFV / ENABLE_DE = true.
 #   db-mtfv.sqlite.gz  Mitteldeutschland (mtfv.de)
 #   db-de.sqlite.gz    Deutschland (DTFB calendar via Kickertool + the Landesverbände above,
 #                      players by DTFB license); de-cache.sqlite.gz keeps the Kickertool downloads
@@ -112,6 +114,7 @@ jobs:
       # The first full scrape (all seasons since 2009) takes hours and is done by hand;
       # without a stored database this step does nothing.
       - name: MTFV – scrape
+        if: vars.ENABLE_MTFV == 'true'
         continue-on-error: true
         timeout-minutes: 40
         run: |
@@ -136,6 +139,7 @@ jobs:
 
       # ---- Deutschland: rebuilt every run from the Kickertool cache and the databases above
       - name: Deutschland – build
+        if: vars.ENABLE_DE == 'true'
         continue-on-error: true
         timeout-minutes: 40
         run: |
