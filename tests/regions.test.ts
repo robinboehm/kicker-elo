@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from 'cheerio';
-import { parseLicense, scrapeLeagueGame, scrapeTournament, TournamentSource } from '../src/scraper/scrape-utils.ts';
+import { parseLicense, parseOverviewDate, scrapeLeagueGame, scrapeTournament, TournamentSource } from '../src/scraper/scrape-utils.ts';
 import { compactTournament, idLicense, licenseId } from '../src/scraper/national.ts';
 import { seasonOptions } from '../src/scraper/sites.ts';
 import { regionById } from '../src/regions.ts';
@@ -113,4 +113,12 @@ test('championship names of the ratings', () => {
   assert.deepEqual(ev('bremen', 'Landesmeisterschaft 2026: Damen Einzel'), ['Landesmeisterschaft 2026', 'Damen Einzel']);
   assert.equal(ev('saarland', 'Saarlandmeisterschaft Hansberg: Mixed'), null, 'other table makes are not the championship');
   assert.equal(ev('niedersachsen', 'Oldenburger Stadtmeisterschaft: Offenes Doppel'), null);
+});
+
+test('start day from the tournament season overview', () => {
+  assert.deepEqual(parseOverviewDate('22.12.2026'), { year: 2026, month: 12, day: 22 });
+  assert.deepEqual(parseOverviewDate('14.-15.11.2010'), { year: 2010, month: 11, day: 14 });
+  assert.deepEqual(parseOverviewDate('30.11.-01.12.2019'), { year: 2019, month: 11, day: 30 });
+  assert.deepEqual(parseOverviewDate('31.12.-01.01.2020'), { year: 2019, month: 12, day: 31 });
+  assert.equal(parseOverviewDate('Ergebnisse'), null);
 });

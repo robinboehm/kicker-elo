@@ -96,12 +96,15 @@ export const regionById = (id: string) => REGIONS.find((r) => r.id === id);
  * the player profiles of the Landesverband's own site (Bremen shows 08 and 50).
  */
 export const LANDESVERBAENDE: Record<string, string> = {
+  '00': 'Bayern (BTFV)',
+  '01': 'Baden-Württemberg (TFVBW)',
   '02': 'Berlin (TFVB)',
   '05': 'Hamburg (TFVHH)',
   '06': 'Hessen (TFVH)',
   '07': 'Saarland (STFV)',
   '08': 'Niedersachsen (NTFV)',
   '10': 'Nordrhein-Westfalen (NWTFV)',
+  '11': 'Rheinland-Pfalz (RPTFV)',
   '12': 'Mitteldeutschland (MTFV)',
   '14': 'Schleswig-Holstein (TFVSH)',
 };

@@ -44,6 +44,12 @@ on:
         description: 'Send the Telegram notifications (off for runs that change many old games)'
         type: boolean
         default: true
+      lv_seasons:
+        description: 'Landesverbände: tournament seasons, "latest" or "all" (all: also corrects dates from the season overviews, takes long)'
+        default: 'latest'
+      lv_sites:
+        description: 'Landesverbände to update (space separated ids, empty = all)'
+        default: ''
 
 permissions:
   contents: write # upload the database to the release
@@ -58,12 +64,12 @@ env:
   RELEASE_TAG: database
   DB: db-tfvb.sqlite
   # SportsManager sites of the other Landesverbände (src/scraper/sites.ts)
-  LANDESVERBAENDE: mtfv hamburg nrw niedersachsen saarland schleswig-holstein bremen hessen
+  LANDESVERBAENDE: mtfv hamburg nrw niedersachsen saarland schleswig-holstein bremen hessen baden-wuerttemberg rheinland-pfalz bayern
 
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
     env:
       GH_TOKEN: ${{ github.token }}
       DATA_TOKEN: ${{ secrets.DATA_TOKEN_KICKER_ELO }}
@@ -131,11 +137,12 @@ jobs:
       - name: Landesverbände – scrape
         if: env.DATA_TOKEN != ''
         continue-on-error: true
-        timeout-minutes: 90
+        timeout-minutes: 300
         run: |
-          for site in $LANDESVERBAENDE; do
+          for site in ${{ inputs.lv_sites || '$LANDESVERBAENDE' }}; do
             echo "::group::$site"
-            timeout 15m .github/scripts/scrape-landesverband.sh "$site" ${{ inputs.refresh_days || '45' }} ||
+            timeout ${{ inputs.lv_seasons == 'all' && '60m' || '15m' }} \
+              .github/scripts/scrape-landesverband.sh "$site" ${{ inputs.refresh_days || '45' }} ${{ inputs.lv_seasons || 'latest' }} ||
               echo "::warning::$site failed or timed out (exit $?)"
             echo "::endgroup::"
           done

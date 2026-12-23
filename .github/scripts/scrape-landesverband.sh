@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Updates the rating of one Landesverband (a SportsManager site of
 # src/scraper/sites.ts, whose id is also its region id in src/regions.ts):
+# (Bayern: src/scraper/sportdirector.ts instead)
 # download db-<site>.sqlite, find new league competitions, scrape the two
 # newest tournament seasons and recent games, draws from the Kickertool cache
 # of the Germany-wide rating (de-cache.sqlite, if present), verify, upload.
 # The first full scrape (all seasons) takes hours and is done by hand; without
 # a stored database this does nothing.
 #
-#   scrape-landesverband.sh <site> <refresh days>
+#   scrape-landesverband.sh <site> <refresh days> [latest|all]
 set -uo pipefail
-site=$1; refresh=${2:-45}
+site=$1; refresh=${2:-45}; seasons=${3:-latest}
 db=db-$site.sqlite
 here=$(dirname "$0")
 
@@ -17,11 +18,16 @@ if ! "$here/data.sh" get "$db.gz"; then
   echo "$site: no database stored yet, skipped"; exit 0
 fi
 gunzip -f "$db.gz" || exit 1
-npx tsx src/scraper/discover-sources.ts "sources/$site-league.sources" "$site" || echo "$site: discovery failed, known leagues only"
-kickertool=()
-[ -f de-cache.sqlite ] && kickertool=(--kickertool-cache de-cache.sqlite)
-npm run scrape -- "$db" -l "sources/$site-league.sources" -s "$site" -t latest \
-  --refresh-days "$refresh" --licenses --licenses-max 400 "${kickertool[@]}"
+if [ "$site" = bayern ]; then
+  # btfv.de: own league system (Sport-Director), leagues only
+  npx tsx src/scraper/sportdirector.ts "$db" -t "$seasons" --refresh-days "$refresh" --licenses-max 400
+else
+  npx tsx src/scraper/discover-sources.ts "sources/$site-league.sources" "$site" || echo "$site: discovery failed, known leagues only"
+  kickertool=()
+  [ -f de-cache.sqlite ] && kickertool=(--kickertool-cache de-cache.sqlite)
+  npm run scrape -- "$db" -l "sources/$site-league.sources" -s "$site" -t "$seasons" \
+    --refresh-days "$refresh" --licenses --licenses-max 400 "${kickertool[@]}"
+fi
 rc=$?
 [ $rc -eq 0 ] || [ $rc -eq 2 ] || exit $rc
 set -e

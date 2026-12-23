@@ -162,6 +162,8 @@ const shiftDay = (dayKey: number, days: number) => {
  * games are matched and they are at most `recheckDays` old (tfvb.de often
  * publishes the results some days later).
  */
+const dayNumber = (d: { year: number; month: number; day: number }) => Date.UTC(d.year, d.month - 1, d.day) / 86400_000;
+
 async function syncKickertool(db: ScraperDatabase, downloader: Downloader, slugs: string[], recheckDays: number) {
   let changed = 0, failures = 0, read = 0;
   const today = (() => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); })();
@@ -392,7 +394,7 @@ async function main() {
       }
     }
     for (const season of seasons) {
-      let pages: string[];
+      let pages: ReturnType<typeof scrapeTournamentOverview>;
       try {
         pages = scrapeTournamentOverview(
           await downloader.download(overviewUrl, { cookies: { sportsmanager_filter_saison_id: String(season) } })
@@ -404,15 +406,25 @@ async function main() {
       }
       console.log(`Season ${season}: ${pages.length} tournaments`);
 
-      for (const page of pages) {
+      for (const { url: page, date: shownDate } of pages) {
+        const overviewDate = site.keepPageDates ? null : shownDate;
         try {
           const disciplines = scrapeTournamentPage(await downloader.download(absolute(page, overviewUrl)));
           for (const t of disciplines) {
+            // mtfv.de shows wrong dates on some tournament pages (all 21.11.2025), the overview has them right
+            if (overviewDate && db.fixCompetitionDate(t.tfvbId, CompetitionType.Tournament, overviewDate, 7)) {
+              console.log(`Tournament ${t.tfvbId}: date corrected from the season overview`);
+              changed = true;
+            }
             if (!wanted(t.tfvbId, CompetitionType.Tournament)) continue;
             const scraped = scrapeTournament(await downloader.download(absolute(t.url, overviewUrl)), source);
             if (typeof scraped === 'string') {
               console.warn(`Tournament ${t.tfvbId}: ${scraped}`);
               continue;
+            }
+            if (overviewDate && Math.abs(dayNumber(scraped.dateTime) - dayNumber(overviewDate)) > 7) {
+              scraped.warnings.push(`page date ${scraped.dateTime.day}.${scraped.dateTime.month}.${scraped.dateTime.year} differs from the season overview, using ${overviewDate.day}.${overviewDate.month}.${overviewDate.year}`);
+              scraped.dateTime = { ...scraped.dateTime, ...overviewDate };
             }
             scraped.warnings.forEach(w => console.warn(`Tournament ${t.tfvbId}: ${w}`));
             const n = store(db, t.tfvbId, CompetitionType.Tournament, scraped, refreshable(t.tfvbId, CompetitionType.Tournament));

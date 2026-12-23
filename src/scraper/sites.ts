@@ -14,6 +14,12 @@ export interface SportsManagerSite {
   /** site root for the league menus */
   base: string;
   /**
+   * Keep the tournament dates of the tournament pages even where the season
+   * overview shows another day (Berlin: its 11 such cases change ELO and are
+   * not clearly wrong). Elsewhere the overview wins (mtfv.de: wrong page dates).
+   */
+  keepPageDates?: boolean;
+  /**
    * League menu paths whose overview lists the competitions of a season
    * (veranstaltungid links). Without: every "?view=sportsmanager" menu link of
    * the home page that lists any.
@@ -23,7 +29,7 @@ export interface SportsManagerSite {
 
 export const SITES: Record<string, SportsManagerSite> = {
   tfvb: {
-    id: 'tfvb', layout: TournamentSource.TFVB, base: 'https://tfvb.de/index.php',
+    id: 'tfvb', keepPageDates: true, layout: TournamentSource.TFVB, base: 'https://tfvb.de/index.php',
     tournaments: 'https://tfvb.de/index.php/turniere',
     /** Berlin-internal competitions with league-style match reports */
     leagueMenus: [
@@ -32,7 +38,7 @@ export const SITES: Record<string, SportsManagerSite> = {
     ],
   },
   dtfb: {
-    id: 'dtfb', layout: TournamentSource.DTFB, base: 'https://dtfb.de',
+    id: 'dtfb', keepPageDates: true, layout: TournamentSource.DTFB, base: 'https://dtfb.de',
     tournaments: 'https://dtfb.de/wettbewerbe/turnierserie/turnierergebnisse',
     leagueMenus: [],
   },
@@ -74,6 +80,18 @@ export const SITES: Record<string, SportsManagerSite> = {
       'mannschaftswettbewerbe/landesliga', 'verbandsliga-sued', 'mannschaftswettbewerbe/verbandsliga-nord',
       'mannschaftswettbewerbe/bezirksliga-mitte', 'mannschaftswettbewerbe/bezirksliga-sued',
     ],
+  },
+  'baden-wuerttemberg': {
+    id: 'baden-wuerttemberg', layout: TournamentSource.AUTO, base: 'https://www.tfvbw.de/index.php',
+    tournaments: 'https://www.tfvbw.de/index.php/turniere',
+    /** SEF menu paths without "?view=sportsmanager" */
+    leagueMenus: ['ligen', 'ligen/landesliga', 'ligen/verbandsliga', 'ligen/soccerliga-suedbaden', 'ligen/archiv/bezirksliga', 'ligen/archiv/ersatzliga'],
+  },
+  'rheinland-pfalz': {
+    id: 'rheinland-pfalz', layout: TournamentSource.AUTO, base: 'https://rptfv.de/index.php',
+    tournaments: 'https://rptfv.de/index.php/turniere',
+    /** SEF menu paths without "?view=sportsmanager" */
+    leagueMenus: ['rptfv-liga/tabelle'],
   },
 };
 

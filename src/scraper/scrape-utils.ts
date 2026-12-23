@@ -272,14 +272,38 @@ export function scrapeLeagueGame($: CheerioAPI): ScrapedCompetition | null {
 // Tournaments
 // ---------------------------------------------------------------------------
 
-/** C++ scrapeTournamentOverview(): links to the discipline list of each tournament. */
-export function scrapeTournamentOverview($: CheerioAPI): string[] {
-  const hrefs = collectElements(root($), byTag('a'))
-    .map(a => attr(a, 'href'))
-    .filter(href => href.includes('task=turnierdisziplinen&turnierid='));
-  // The C++ version requested duplicates twice; the second request was a no-op
-  // except for a race that could insert a tournament twice. Dedupe instead.
-  return [...new Set(hrefs)];
+/**
+ * Start day of a tournament as the season overview shows it: "22.12.2026",
+ * "14.-15.11.2010", "30.11.-01.12.2019". null if the text is no date.
+ */
+export function parseOverviewDate(text: string): { year: number; month: number; day: number } | null {
+  const t = text.replace(/\s+/g, '');
+  const end = /(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t);
+  const start = /^(\d{1,2})\.(?:(\d{1,2})\.)?(\d{4})?/.exec(t);
+  if (!end || !start) return null;
+  const day = toInt(start[1]);
+  const month = start[2] ? toInt(start[2]) : toInt(end[2]);
+  let year = start[3] ? toInt(start[3]) : toInt(end[3]);
+  if (!start[3] && month > toInt(end[2])) year--;
+  if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) return null;
+  return { year, month, day };
+}
+
+/**
+ * C++ scrapeTournamentOverview(): links to the discipline list of each tournament,
+ * with the start day the overview shows (the link text).
+ */
+export function scrapeTournamentOverview($: CheerioAPI): { url: string; date: { year: number; month: number; day: number } | null }[] {
+  const out = new Map<string, { url: string; date: { year: number; month: number; day: number } | null }>();
+  for (const a of collectElements(root($), byTag('a'))) {
+    const href = attr(a, 'href');
+    if (!href.includes('task=turnierdisziplinen&turnierid=')) continue;
+    // The C++ version requested duplicates twice; dedupe instead
+    const prev = out.get(href);
+    const date = parseOverviewDate(collectTexts(a).join(''));
+    if (!prev || (!prev.date && date)) out.set(href, { url: href, date });
+  }
+  return [...out.values()];
 }
 
 /** C++ scrapeTournamentPage(): the disciplines of a tournament (each is one competition). */

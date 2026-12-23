@@ -147,6 +147,21 @@ export class ScraperDatabase {
     return id;
   }
 
+  /**
+   * Sets the day of a stored competition when it is more than `toleranceDays`
+   * away from `day` (time of day kept). Returns true if it changed.
+   */
+  fixCompetitionDate(tfvbId: number, type: CompetitionType, day: { year: number; month: number; day: number }, toleranceDays: number): boolean {
+    const c = this.db.prepare('SELECT id, year, month, day, unixTimestamp FROM competitions WHERE tfvbId = ? AND type = ?').get(tfvbId, type) as any;
+    if (!c) return false;
+    const n = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / 86400_000;
+    if (Math.abs(n(c.year, c.month, c.day) - n(day.year, day.month, day.day)) <= toleranceDays) return false;
+    const old = c.unixTimestamp != null ? new Date(c.unixTimestamp * 1000) : null;
+    const unix = Math.floor(new Date(day.year, day.month - 1, day.day, old?.getHours() ?? 0, old?.getMinutes() ?? 0).getTime() / 1000);
+    this.db.prepare('UPDATE competitions SET year = ?, month = ?, day = ?, unixTimestamp = ? WHERE id = ?').run(day.year, day.month, day.day, unix, c.id);
+    return true;
+  }
+
   /** Stored competition with its date and matches, for refresh comparisons. */
   getCompetition(tfvbId: number, type: CompetitionType):
     | { id: number; name: string; dateKey: number; matches: { position: number; score1: number; score2: number; playerIds: number[] }[] }
