@@ -1,10 +1,18 @@
 ---
+import { DEFAULT_REGION, builtRegions, type Region } from '../regions';
+
 export interface Props {
   title: string;
   description?: string;
+  /** the rating ("Wertung") the page belongs to; default Berlin */
+  region?: Region;
 }
 
-const { title, description = "Kicker ELO Rating System - Track and analyze foosball/table football ratings" } = Astro.props;
+const { title, description = "Kicker ELO Rating System - Track and analyze foosball/table football ratings", region = DEFAULT_REGION } = Astro.props;
+const base = region.base;
+// Switcher: all public ratings, plus the current one while it is hidden. Only shown with a choice.
+const tabs = builtRegions().filter((r) => !r.hidden || r === region);
+
 ---
 
 <!doctype html>
@@ -15,6 +23,7 @@ const { title, description = "Kicker ELO Rating System - Track and analyze foosb
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
+    {region.hidden && <meta name="robots" content="noindex, nofollow" />}
   </head>
   <body class="h-full bg-gray-50 font-sans antialiased">
     <div class="min-h-full">
@@ -24,15 +33,15 @@ const { title, description = "Kicker ELO Rating System - Track and analyze foosb
           <div class="flex justify-between h-14 sm:h-16">
             <div class="flex">
               <div class="flex-shrink-0 flex items-center">
-                <a href="/" class="text-lg sm:text-xl font-bold text-gray-900 whitespace-nowrap">
+                <a href={`${base}/`} class="text-lg sm:text-xl font-bold text-gray-900 whitespace-nowrap">
                   🏓 Kicker ELO
                 </a>
               </div>
               <div class="ml-3 flex space-x-3 sm:ml-6 sm:space-x-8">
-                <a href="/" class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
+                <a href={`${base}/`} class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
                   Rangliste
                 </a>
-                <a href="/players/" class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
+                <a href={`${base}/players/`} class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
                   Spieler
                 </a>
                 <a href="/info/" class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
@@ -43,6 +52,19 @@ const { title, description = "Kicker ELO Rating System - Track and analyze foosb
           </div>
         </div>
       </nav>
+      {tabs.length > 1 && (
+        <div class="bg-white border-b border-gray-200">
+          <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 flex gap-2 overflow-x-auto" aria-label="Wertung">
+            {tabs.map((r) => (
+              <a
+                href={`${r.base}/`}
+                aria-current={r === region ? 'page' : undefined}
+                class={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium no-underline ${r === region ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+              >{r.name}{r.hidden && ' (Vorschau)'}</a>
+            ))}
+          </div>
+        </div>
+      )}
 
       <!-- Main content -->
       <main class="max-w-7xl mx-auto py-4 px-3 sm:py-6 sm:px-6 lg:px-8">

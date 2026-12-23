@@ -114,7 +114,9 @@ export function displayName(tfvbName: string): string {
 
 export enum TournamentSource {
   TFVB = 'tfvb',
-  DTFB = 'dtfb'
+  DTFB = 'dtfb',
+  /** mtfv.de: same SportsManager pages as dtfb.de, but match rows without nested tables */
+  MTFV = 'mtfv'
 }
 
 /** Splits like QString::split (keeps empty parts). */
@@ -173,12 +175,17 @@ export function scrapeLeagueGame($: CheerioAPI): ScrapedCompetition | null {
   let name = '';
   const headers = collectElements(
     doc,
-    e => e.name === 'th' && attr(e, 'class') === 'sectiontableheader' && attr(e, 'align') === 'left'
+    e => e.name === 'th' && attr(e, 'class') === 'sectiontableheader' &&
+      (attr(e, 'align') === 'left' || attr(e, 'style').replace(/\s/g, '').includes('text-align:left'))
   );
   for (const th of headers) {
     const texts = collectTexts(th);
     if (texts.length > 0 && texts[texts.length - 1].includes('vs.')) {
-      name = texts[texts.length - 1].slice(2).trim().replaceAll('vs.', ' vs. ');
+      const last = texts[texts.length - 1];
+      // mtfv.de: "> Team A&nbsp;vs.&nbsp;Team B"
+      name = last.includes('\u00a0')
+        ? last.replace(/\u00a0/g, ' ').replace(/^\s*>\s*/, '').replace(/\s*vs\.\s*/, ' vs. ').trim()
+        : last.slice(2).trim().replaceAll('vs.', ' vs. ');
     }
   }
 
@@ -214,7 +221,18 @@ export function scrapeLeagueGame($: CheerioAPI): ScrapedCompetition | null {
     if (tds.length !== 6 && tds.length !== 4) return void warnings.push(`row ${pos}: wrong number of tds`);
     if (links.length !== 2 && links.length !== 4) return void warnings.push(`row ${pos}: invalid player link count`);
 
-    const scores = split(getFirstText(tds[Math.floor(tds.length / 2)]), ':');
+    const scoreTd = tds[Math.floor(tds.length / 2)];
+    let scores = split(getFirstText(scoreTd), ':');
+    if (scores.length !== 2) {
+      // mtfv.de: running totals with the game's own score as <span title="3:6">
+      const titled = getFirstElement(scoreTd, e => e.name === 'span' && /^\d+:\d+$/.test(attr(e, 'title')));
+      if (titled) scores = split(attr(titled, 'title'), ':');
+      else {
+        // mtfv.de (older seasons): "3", ":", "5" in separate spans
+        const joined = collectTexts(scoreTd).join('').replace(/\s/g, '');
+        if (/^\d+:\d+$/.test(joined)) scores = split(joined, ':');
+      }
+    }
     if (scores.length !== 2) return void warnings.push(`row ${pos}: invalid score string`);
     const score1 = qtToInt(scores[0]);
     const score2 = qtToInt(scores[1]);
@@ -290,6 +308,17 @@ function parseTournamentHeader(headerTexts: string[]): { name: string; dateTime:
 }
 
 /**
+ * mtfv.de: the match rows of the "Gewinner / Verlierer" tables (winner first,
+ * one <td> per team, players separated by <br>). Placement rows look alike,
+ * so only tables with a "Gewinner" header count.
+ */
+function mtfvMatchRows(rootElem: Element): Element[] {
+  const tables = collectElements(rootElem, e => e.name === 'table' &&
+    collectElements(e, x => x.name === 'th').some(th => collectTexts(th).some(t => t.trim() === 'Gewinner')));
+  return tables.flatMap(t => collectElements(t, e => e.name === 'tr' && attr(e, 'class').startsWith('sectiontableentry')));
+}
+
+/**
  * C++ scrapeTournament(). Returns a string with the reason if the page was
  * rejected as a whole. Tournament matches carry no score: the winner is
  * stored as team 1 with a 1:0 result.
@@ -330,13 +359,20 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
 
   const matches: ScrapedMatch[] = [];
   const unrated: UnratedMatch[] = [];
-  const rows = collectElements(rootElem, e => e.name === 'tr' && attr(e, 'class').startsWith('sectiontableentry'));
+  const rows = source === TournamentSource.MTFV
+    ? mtfvMatchRows(rootElem)
+    : collectElements(rootElem, e => e.name === 'tr' && attr(e, 'class').startsWith('sectiontableentry'));
   let pos = 0;
   for (let i = rows.length - 1; i >= 0; --i) {
-    const tbodies = collectElements(rows[i], byTag('tbody'));
-    if (tbodies.length !== 2) continue;
-    const names1 = collectTexts(tbodies[0]);
-    const names2 = collectTexts(tbodies[1]);
+    const sides = source === TournamentSource.MTFV
+      ? collectElements(rows[i], e => e.name === 'td' && !attr(e, 'id').startsWith('bildID'))
+      : collectElements(rows[i], byTag('tbody'));
+    if (sides.length !== 2) continue;
+    const texts = (e: Element) => source === TournamentSource.MTFV
+      ? collectTexts(e).map(t => t.trim()).filter(Boolean)
+      : collectTexts(e);
+    const names1 = texts(sides[0]);
+    const names2 = texts(sides[1]);
     if (names1.length !== names2.length) continue;
 
     const ids = [...names1, ...names2].map(n => nameToId.get(n.trim()) ?? 0);
@@ -357,4 +393,10 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
 
   const placements = scrapePlacements(rootElem);
   return { ...header, players, matches, unrated, placements, warnings };
+}
+
+/** "Nationale Spielernr.: 02-1234" on a SportsManager player profile page */
+export function parseLicense(html: string): string | null {
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+  return text.match(/Nationale Spielernr\.:\s*(\d{2}-\d{3,5})\b/)?.[1] ?? null;
 }

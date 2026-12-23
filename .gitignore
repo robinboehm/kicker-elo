@@ -119,5 +119,6 @@ db-tfvb copy.sqlite
 # Working database: lives in the GitHub release "database", not in git
 /db-tfvb.sqlite
 /db-tfvb.*.sqlite*
+/db-*.sqlite*
 *.sqlite-journal
 public/changes.json

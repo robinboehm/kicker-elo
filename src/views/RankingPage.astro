@@ -1,0 +1,421 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { KickerEloDatabase } from '../database/sqlite';
+import { TELEGRAM_BOT, TELEGRAM_BOT_URL } from '../telegram';
+import { DEFAULT_ACTIVE_YEARS, activeSince, rankOf } from '../database/ranks';
+import { lvName, type Region } from '../regions';
+
+interface Props { region: Region }
+const { region } = Astro.props;
+const base = region.base;
+
+// Lade Daten zur Build-Zeit
+const db = new KickerEloDatabase(region.db);
+// Kacheln je Zeitraum (wie die Auswahl über der Rangliste); "alle" = Gesamtzahlen
+const yearsAgo = (years: number) => Math.floor(Date.now() / 1000) - Math.round(years * 365.25 * 86400);
+const periodStats = {
+  '1': db.getStatsSince(yearsAgo(1)),
+  '2': db.getStatsSince(yearsAgo(2)),
+  '3': db.getStatsSince(yearsAgo(3)),
+  alle: db.getStatsSince(0),
+};
+const shown = periodStats['1'];
+// Gesamtzahlen oben: dieselben wie Kacheln und Rangliste bei „Alle“ (nur Spieler:innen mit gewertetem Spiel)
+const stats = periodStats.alle;
+const extendedRanking = db.getRanking('combined')
+  .filter(entry => entry.matchCount > 0)
+  .map(entry => ({
+    ...entry,
+    singleRating: entry.single,
+    doubleRating: entry.double,
+    combinedRating: entry.combined
+  }));
+// first year with games, for "seit …"
+const firstYear = region.sinceYear ?? db.firstYear();
+// Deutschland: Landesverband from the license (national id = LV * 100000 + number)
+const lvOf = (id: number) => String(Math.floor(id / 100000)).padStart(2, '0');
+const lvs = region.national
+  ? [...new Map(extendedRanking.map((e) => [lvOf(e.player.id), 0])).keys()].sort().map((lv) => ({ lv, name: lvName(lv) }))
+  : [];
+if (region.national) extendedRanking.forEach((e: any) => { e.lv = lvOf(e.player.id); });
+db.close();
+
+// Standard: nur wer in den letzten 12 Monaten ein gewertetes Spiel hatte (umschaltbar)
+const withRanks = <T extends { combinedRating: number }>(list: T[]) =>
+  list.map((e) => ({ ...e, rank: rankOf(list.map((o) => o.combinedRating), e.combinedRating) }));
+const initialRanking = withRanks(
+  extendedRanking.filter((e) => (e.lastPlayed ?? 0) >= activeSince(DEFAULT_ACTIVE_YEARS))
+);
+---
+
+<Layout title={region.base ? `Kicker ELO ${region.name}` : 'Kicker ELO Rankings'} region={region}>
+  <div class="space-y-4 sm:space-y-6">
+    <!-- Header -->
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+      <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
+        🏓 Kicker ELO {region.base ? region.name : 'Rankings'}
+      </h1>
+      <p class="text-gray-600">
+        Aktuelle ELO-Ratings basierend auf {stats.matches.toLocaleString('de')} Spielen von {stats.players.toLocaleString('de')} Spieler:innen
+      </p>
+    </div>
+
+    {region.telegram && (
+    <a
+      href={TELEGRAM_BOT_URL}
+      target="_blank"
+      rel="noopener"
+      class="flex items-center gap-3 sm:gap-4 rounded-lg p-4 sm:p-5 bg-sky-500 hover:bg-sky-600 text-white shadow no-underline"
+    >
+      <span class="text-3xl" aria-hidden="true">📲</span>
+      <span class="flex-1 min-w-0">
+        <span class="block font-bold text-base sm:text-lg">ELO-Updates per Telegram</span>
+        <span class="block text-sm opacity-90">Folge dir oder anderen und bekomm nach dem nächtlichen Update eine Nachricht. Fragen zu Rangliste und Direktvergleichen beantwortet der Bot auch.</span>
+      </span>
+      <span class="hidden sm:inline font-semibold whitespace-nowrap">@{TELEGRAM_BOT} →</span>
+    </a>
+    )}
+
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-6">
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+        <div class="flex items-center">
+          <div class="flex-shrink-0 hidden sm:block">
+            <div class="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center">
+              <span class="text-white font-semibold">👥</span>
+            </div>
+          </div>
+          <div class="sm:ml-5 w-0 flex-1">
+            <dl>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Spieler</dt>
+              <dd data-stat="players" class="text-base sm:text-lg font-medium text-gray-900">{shown.players.toLocaleString('de')}</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+        <div class="flex items-center">
+          <div class="flex-shrink-0 hidden sm:block">
+            <div class="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center">
+              <span class="text-white font-semibold">🎯</span>
+            </div>
+          </div>
+          <div class="sm:ml-5 w-0 flex-1">
+            <dl>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Spiele</dt>
+              <dd data-stat="matches" class="text-base sm:text-lg font-medium text-gray-900">{shown.matches.toLocaleString('de')}</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+        <div class="flex items-center">
+          <div class="flex-shrink-0 hidden sm:block">
+            <div class="w-8 h-8 bg-yellow-500 rounded-md flex items-center justify-center">
+              <span class="text-white font-semibold">🤝</span>
+            </div>
+          </div>
+          <div class="sm:ml-5 w-0 flex-1">
+            <dl>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Liga-Begegnungen</dt>
+              <dd data-stat="leagues" class="text-base sm:text-lg font-medium text-gray-900">{shown.leagues.toLocaleString('de')}</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+      <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+        <div class="flex items-center">
+          <div class="flex-shrink-0 hidden sm:block">
+            <div class="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center">
+              <span class="text-white font-semibold">🏆</span>
+            </div>
+          </div>
+          <div class="sm:ml-5 w-0 flex-1">
+            <dl>
+              <dt class="text-xs sm:text-sm font-medium text-gray-500 truncate">Turnierdisziplinen</dt>
+              <dd data-stat="tournaments" class="text-base sm:text-lg font-medium text-gray-900">{shown.tournaments.toLocaleString('de')}</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="-mt-2 sm:-mt-4 text-xs text-gray-500">Zahlen in den Kacheln: <span id="period-label">letzte 12 Monate</span> (Auswahl über der Rangliste)</p>
+
+    <!-- Rankings Table -->
+    <div class="bg-white shadow rounded-lg overflow-hidden">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200">
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
+          <h2 class="text-lg font-medium text-gray-900">Rangliste</h2>
+          <div class="flex items-center gap-2 sm:gap-4">
+            <select id="active" aria-label="Aktiv" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
+              <option value="1" selected>Aktiv: 1 Jahr</option>
+              <option value="2">Aktiv: 2 Jahre</option>
+              <option value="3">Aktiv: 3 Jahre</option>
+              <option value="alle">Alle</option>
+            </select>
+            {region.national && (
+              <select id="lv" aria-label="Landesverband" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm max-w-[10rem]">
+                <option value="">Alle Landesverbände</option>
+                {lvs.map((l) => <option value={l.lv}>{l.name}</option>)}
+              </select>
+            )}
+            <input id="search" type="search" placeholder="Spieler suchen…" class="flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 sm:py-1 text-base sm:text-sm" />
+            <label for="sortBy" class="hidden sm:inline text-sm font-medium text-gray-700">Sortieren nach:</label>
+            <select id="sortBy" aria-label="Sortieren nach" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
+              <option value="combined">Kombi-ELO</option>
+              <option value="single">Einzel-ELO</option>
+              <option value="double">Doppel-ELO</option>
+              <option value="winRate">Siegrate</option>
+              <option value="matchCount">Spiele gesamt</option>
+              <option value="matchesLast12Months">Spiele 12 Mon.</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="rank">
+                Rang
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Spieler
+              </th>
+              <th class="px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="combined">
+                <span class="sm:hidden">Kombi</span><span class="hidden sm:inline">Kombi-ELO</span>
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="single">
+                Einzel ELO
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="double">
+                Doppel ELO
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="matchCount">
+                Spiele (Total)
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="matchesLast12Months">
+                Spiele (12M)
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+              <th class="hidden md:table-cell px-3 py-2 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" data-sort="winRate">
+                Siegrate
+                <span class="ml-1 text-gray-400">↕</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="rankingTableBody" class="bg-white divide-y divide-gray-200">
+            {initialRanking.slice(0, 100).map((entry, index) => (
+              <tr class={index < 3 ? 'bg-yellow-50' : ''}>
+              <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-medium text-gray-900">#{entry.rank}{entry.rank <= 3 && <span class="ml-1 sm:ml-2">{entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}</span>}</td>
+              <td class="px-3 py-3 sm:px-6 sm:py-4">
+                <a href={`${base}/players/${entry.player.id}/`} class="text-sm font-medium text-blue-600 hover:text-blue-800">{entry.player.firstName} {entry.player.lastName}</a>
+                <div class="md:hidden text-xs text-gray-500 mt-0.5">Einzel {Math.round(entry.singleRating)} · Doppel {Math.round(entry.doubleRating)} · {entry.matchCount} Spiele</div>
+              </td>
+              <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-semibold text-gray-900">{Math.round(entry.combinedRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-900">{Math.round(entry.singleRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-900">{Math.round(entry.doubleRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">{entry.matchCount}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">{entry.matchesLast12Months}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">
+                <div class="flex items-center">
+                  <div class="w-16 bg-gray-200 rounded-full h-2 mr-2"><div class="bg-green-500 h-2 rounded-full" style={`width: ${Math.min(100, entry.winRate)}%`}></div></div>
+                  <span>{entry.winRate.toFixed(1)}%</span>
+                </div>
+              </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-t border-gray-200 text-center">
+        <p id="activeNote" class="text-xs text-gray-500 mb-1">Gezeigt: {initialRanking.length.toLocaleString('de')} Spieler:innen mit gewertetem Spiel in den letzten 12 Monaten.</p>
+        <button id="showMore" type="button" class="w-full sm:w-auto py-2 text-sm font-medium text-blue-600 hover:text-blue-800">Weitere anzeigen</button>
+      </div>
+    </div>
+
+    <!-- JavaScript für Sortierung -->
+    <!-- Scraped names: serialized as JSON with every "<" escaped, so no tag can close the script -->
+    <script type="application/json" id="period-stats" set:html={JSON.stringify(periodStats)}></script>
+    <script type="application/json" id="ranking-data" set:html={JSON.stringify(extendedRanking).replace(/</g, '\\u003c')}></script>
+    <script is:inline define:vars={{ base, firstYear }}>
+      const extendedRanking = JSON.parse(document.getElementById('ranking-data').textContent);
+      document.addEventListener('DOMContentLoaded', function() {
+        const activeSelect = document.getElementById('active');
+        const activeNote = document.getElementById('activeNote');
+        const fromUrl = new URLSearchParams(location.search).get('aktiv');
+        if (['1', '2', '3', 'alle'].includes(fromUrl)) activeSelect.value = fromUrl;
+        const lvSelect = document.getElementById('lv');
+        const fromUrlLv = new URLSearchParams(location.search).get('lv');
+        if (lvSelect && fromUrlLv) lvSelect.value = fromUrlLv;
+        function activeData() {
+          const v = activeSelect.value;
+          const lv = lvSelect ? lvSelect.value : '';
+          const since = v === 'alle' ? -Infinity : Date.now() / 1000 - Number(v) * 365.25 * 86400;
+          return extendedRanking.filter(e => (e.lastPlayed || 0) >= since && (!lv || e.lv === lv));
+        }
+        const periodStats = JSON.parse(document.getElementById('period-stats').textContent);
+        function updateNote(n) {
+          const v = activeSelect.value;
+          const ps = periodStats[v];
+          for (const key of ['players', 'matches', 'leagues', 'tournaments']) {
+            const el = document.querySelector(`[data-stat="${key}"]`);
+            if (el && ps) el.textContent = ps[key].toLocaleString('de');
+          }
+          const label = document.getElementById('period-label');
+          if (label) label.textContent = v === 'alle' ? `seit ${firstYear}` : v === '1' ? 'letzte 12 Monate' : `letzte ${v} Jahre`;
+          activeNote.textContent = `Gezeigt: ${n.toLocaleString('de')} Spieler:innen` +
+            (v === 'alle' ? ' (alle, auch nicht mehr aktive).' : ` mit gewertetem Spiel in den letzten ${v === '1' ? '12 Monaten' : v + ' Jahren'}.`);
+        }
+        let currentData = activeData();
+        updateNote(currentData.length);
+        let currentSort = 'combined';
+        let sortDirection = 'desc';
+        
+        const sortSelect = document.getElementById('sortBy');
+        const tableBody = document.getElementById('rankingTableBody');
+        
+        // Platz nach Gesamt-ELO; Gleichstand teilt sich den Platz (wie im Wrapped)
+        function updateRanks(data) {
+          const values = data.map(e => e.combinedRating).sort((a, b) => b - a);
+          const first = new Map();
+          values.forEach((v, i) => { if (!first.has(v)) first.set(v, i + 1); });
+          data.forEach(entry => { entry.rank = first.get(entry.combinedRating); });
+        }
+        
+        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const searchInput = document.getElementById('search');
+        const PAGE = 100;
+
+        function renderTable(data) {
+          updateRanks(data);
+          const query = searchInput.value.trim().toLowerCase();
+          const visible = query
+            ? data.filter(e => `${e.player.firstName} ${e.player.lastName}`.toLowerCase().includes(query))
+            : data.slice(0, PAGE * shownPages);
+          moreButton.hidden = !!query || visible.length >= data.length;
+          if (query && visible.length === 0) {
+            const elsewhere = extendedRanking.some(e => `${e.player.firstName} ${e.player.lastName}`.toLowerCase().includes(query));
+            tableBody.innerHTML = `<tr><td colspan="8" class="px-3 py-4 sm:px-6 text-sm text-gray-500">${elsewhere
+              ? 'Nicht unter den aktiven Spieler:innen – oben „Alle“ wählen.'
+              : 'Niemand gefunden.'}</td></tr>`;
+            return;
+          }
+          
+          tableBody.innerHTML = visible.map((entry, index) => `
+            <tr class="${index < 3 && !query ? 'bg-yellow-50' : ''}">
+              <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-medium text-gray-900">#${entry.rank}${entry.rank <= 3 ? `<span class="ml-1 sm:ml-2">${entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'}</span>` : ''}</td>
+              <td class="px-3 py-3 sm:px-6 sm:py-4">
+                <a href="${base}/players/${Number(entry.player.id)}/" class="text-sm font-medium text-blue-600 hover:text-blue-800">${esc(entry.player.firstName)} ${esc(entry.player.lastName)}</a>
+                <div class="md:hidden text-xs text-gray-500 mt-0.5">Einzel ${Math.round(entry.singleRating)} · Doppel ${Math.round(entry.doubleRating)} · ${entry.matchCount} Spiele</div>
+              </td>
+              <td class="px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm font-semibold text-gray-900">${Math.round(entry.combinedRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-900">${Math.round(entry.singleRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-900">${Math.round(entry.doubleRating)}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">${entry.matchCount}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">${entry.matchesLast12Months}</td>
+              <td class="hidden md:table-cell px-3 py-3 sm:px-6 sm:py-4 whitespace-nowrap text-sm text-gray-500">
+                <div class="flex items-center">
+                  <div class="w-16 bg-gray-200 rounded-full h-2 mr-2"><div class="bg-green-500 h-2 rounded-full" style="width: ${Math.min(100, entry.winRate)}%"></div></div>
+                  <span>${entry.winRate.toFixed(1)}%</span>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
+        
+        function sortData(sortBy) {
+          let sortedData = [...currentData];
+          
+          sortedData.sort((a, b) => {
+            let valueA, valueB;
+            
+            switch (sortBy) {
+              case 'combined':
+                valueA = a.combinedRating;
+                valueB = b.combinedRating;
+                break;
+              case 'single':
+                valueA = a.singleRating;
+                valueB = b.singleRating;
+                break;
+              case 'double':
+                valueA = a.doubleRating;
+                valueB = b.doubleRating;
+                break;
+              case 'winRate':
+                valueA = a.winRate;
+                valueB = b.winRate;
+                break;
+              case 'matchCount':
+                valueA = a.matchCount;
+                valueB = b.matchCount;
+                break;
+              case 'matchesLast12Months':
+                valueA = a.matchesLast12Months;
+                valueB = b.matchesLast12Months;
+                break;
+              default:
+                valueA = a.combinedRating;
+                valueB = b.combinedRating;
+            }
+            
+            // Für ELO und Statistiken: höhere Werte zuerst (desc)
+            return valueB - valueA;
+          });
+          
+          return sortedData;
+        }
+        
+        // Event Listener für Dropdown
+        sortSelect.addEventListener('change', function() {
+          currentSort = this.value;
+          const sortedData = sortData(currentSort);
+          renderTable(sortedData);
+        });
+        
+        // Event Listener für Spalten-Header
+        document.querySelectorAll('th[data-sort]').forEach(header => {
+          header.addEventListener('click', function() {
+            // der Rang folgt der Kombi-ELO
+            const sortBy = this.dataset.sort === 'rank' ? 'combined' : this.dataset.sort;
+            currentSort = sortBy;
+            sortSelect.value = sortBy;
+            const sortedData = sortData(currentSort);
+            renderTable(sortedData);
+          });
+        });
+        
+        let shownPages = 1;
+        const moreButton = document.getElementById('showMore');
+        moreButton.addEventListener('click', () => { shownPages++; renderTable(sortData(currentSort)); });
+        searchInput.addEventListener('input', () => renderTable(sortData(currentSort)));
+        function filterChanged() {
+          currentData = activeData();
+          updateNote(currentData.length);
+          shownPages = 1;
+          const url = new URL(location.href);
+          if (activeSelect.value === '1') url.searchParams.delete('aktiv');
+          else url.searchParams.set('aktiv', activeSelect.value);
+          if (lvSelect && lvSelect.value) url.searchParams.set('lv', lvSelect.value);
+          else url.searchParams.delete('lv');
+          history.replaceState(null, '', url);
+          renderTable(sortData(currentSort));
+        }
+        activeSelect.addEventListener('change', filterChanged);
+        if (lvSelect) lvSelect.addEventListener('change', filterChanged);
+
+        // Initial render
+        renderTable(currentData);
+      });
+    </script>
+  </div>
+</Layout>

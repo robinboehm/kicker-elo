@@ -63,6 +63,13 @@ jobs:
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DB.gz"
           gunzip "$DB.gz"
 
+      # the other ratings (src/regions.ts); a missing one is left out of the site
+      - name: Download other ratings
+        run: |
+          for db in db-mtfv.sqlite db-de.sqlite; do
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$db.gz" && gunzip "$db.gz" || echo "$db not available"
+          done
+
       - name: Download ELO changes of the last update (/changes.json)
         run: |
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern changes.json --dir public ||

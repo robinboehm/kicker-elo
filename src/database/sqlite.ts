@@ -445,6 +445,26 @@ export class KickerEloDatabase {
     };
   }
 
+  /** First year with a competition (for "seit …"). */
+  firstYear(): number {
+    return (this.db.prepare('SELECT MIN(year) AS y FROM competitions WHERE year > 0').get() as { y: number | null }).y ?? new Date().getFullYear();
+  }
+
+  /** DTFB license of a player, if known (Deutschland-ELO: every player; Landesverbände: once read). */
+  getLicense(playerId: number): string | null {
+    const t = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'player_licenses'").get();
+    if (!t) return null;
+    return (this.db.prepare('SELECT license FROM player_licenses WHERE player_id = ?').get(playerId) as { license: string | null } | undefined)?.license ?? null;
+  }
+
+  /** Deutschland-ELO: the player's profile in a Landesverband rating, if linked. */
+  getNationalSource(playerId: number): { region: string; regionalId: number } | null {
+    const t = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'national_sources'").get();
+    if (!t) return null;
+    const r = this.db.prepare('SELECT region, regional_id FROM national_sources WHERE player_id = ?').get(playerId) as any;
+    return r ? { region: r.region, regionalId: r.regional_id } : null;
+  }
+
   close() {
     this.db.close();
   }

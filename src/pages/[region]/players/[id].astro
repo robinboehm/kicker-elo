@@ -1,0 +1,12 @@
+---
+import PlayerPage from '../../../views/PlayerPage.astro';
+import { otherRegions } from '../../../regions';
+import { allPlayers } from '../../../views/history-json';
+
+export function getStaticPaths() {
+  return otherRegions().flatMap((region) =>
+    allPlayers(region).map((player) => ({ params: { region: region.id, id: String(player.id) }, props: { region, player } })));
+}
+const { region, player } = Astro.props;
+---
+<PlayerPage region={region} player={player} />

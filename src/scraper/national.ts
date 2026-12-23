@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+/**
+ * Deutschland-ELO: one rating over
+ *   - all finished tournaments of the DTFB calendar (turniere.dtfb.de, Kickertool API), and
+ *   - the league and tournament games of the connected Landesverband databases
+ *     (players matched by the DTFB license number read from their profile pages, see --licenses),
+ * counting only games in which every player has a DTFB license.
+ *
+ * A Landesverband game that also appears in a Kickertool tournament (same teams within a day)
+ * is counted once, from Kickertool.
+ *
+ * Kickertool downloads are kept, in compact form, in a cache database, so a run only reads
+ * new or changed tournaments. The rating database is built anew on every run.
+ *
+ *   tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
+ *     --region berlin:Berlin=db-tfvb.sqlite --region mtfv:MTFV=db-mtfv.sqlite
+ */
+import { existsSync, renameSync, rmSync } from 'node:fs';
+import { Command } from 'commander';
+import Database from 'better-sqlite3';
+import { Downloader } from './downloader.js';
+import { KICKERTOOL_API } from './kickertool.js';
+import { ScraperDatabase } from './database.js';
+import { CompetitionType } from '../types/database.js';
+
+const LICENSE = /^\d\d-\d{1,5}$/;
+
+/** National player id from a license: "05-3422" -> 503422 */
+export const licenseId = (license: string): number => {
+  const [lv, nr] = license.split('-');
+  return parseInt(lv, 10) * 100000 + parseInt(nr, 10);
+};
+export const idLicense = (id: number): string =>
+  `${String(Math.floor(id / 100000)).padStart(2, '0')}-${String(id % 100000).padStart(4, '0')}`;
+
+/** yyyymmdd in Berlin */
+const berlinDay = (iso: string) => {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(new Date(iso));
+  const g = (t: string) => p.find(x => x.type === t)!.value;
+  return parseInt(`${g('year')}${g('month')}${g('day')}`, 10);
+};
+
+/** One rated game: licenses of both sides, result for side a (1, 0.5, 0) */
+export type CompactGame = [string[], string[], number];
+
+/** The licensed games of one Kickertool tournament export, in playing order. */
+export function compactTournament(json: any, fallbackDate: string):
+  { day: number; name: string; games: CompactGame[]; names: Record<string, string> } | null {
+  const t = json?.tournaments?.[0];
+  const played = (json?.matches ?? []).filter((m: any) => m.state === 'played' && m.entries?.length === 2);
+  if (!t) return null;
+  const entries = new Map<string, any>((json.entries ?? []).map((e: any) => [e._id, e]));
+  const side = (x: any): string[] => {
+    if (Array.isArray(x)) return x.flatMap(side);
+    const e = entries.get(x);
+    if (e?.type === 'team') return (e.players ?? []).map(String);
+    return [String(x)];
+  };
+  const start = played.map((m: any) => m.startTime).filter(Boolean).sort()[0] ?? t.startTime ?? fallbackDate;
+  const stageOrder = new Map<string, number>((json.stages ?? []).map((s: any) => [s._id, s.order ?? 0]));
+  const key = (m: any) => [m.startTime ?? '', String(stageOrder.get(m.stageId) ?? 0).padStart(4, '0'),
+    String(m.roundOrder ?? 0).padStart(4, '0'), String(m.order ?? 0).padStart(4, '0')].join('|');
+  played.sort((a: any, b: any) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+
+  const games: CompactGame[] = [];
+  for (const m of played) {
+    const a = side(m.entries[0]), b = side(m.entries[1]);
+    const shape = (a.length === 1 && b.length === 1) || (a.length === 2 && b.length === 2);
+    if (!shape || ![...a, ...b].every(x => LICENSE.test(x))) continue;
+    if (new Set([...a, ...b]).size !== a.length + b.length) continue;
+    const draw = !!m.draw || m.winner === -1;
+    if (!draw && m.winner !== 0 && m.winner !== 1) continue;
+    games.push([a, b, draw ? 0.5 : m.winner === 0 ? 1 : 0]);
+  }
+  const names: Record<string, string> = {};
+  for (const e of json.entries ?? []) {
+    if (e.type === 'player' && LICENSE.test(e._id)) names[e._id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim();
+  }
+  return { day: start ? berlinDay(start) : 0, name: String(t.name ?? ''), games, names };
+}
+
+const CACHE_SCHEMA = `CREATE TABLE IF NOT EXISTS kickertool (
+  id text PRIMARY KEY, updated_at text, day integer, name text, page text, games text, names text)`;
+
+/** Downloads new and changed tournaments of the DTFB calendar into the cache. */
+async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: number) {
+  const now = new Date();
+  const list: any[] = [];
+  for (let y = fromYear; y <= now.getUTCFullYear(); y++) {
+    for (let m = 0; m < 12; m++) {
+      const from = Date.UTC(y, m, 1), to = Date.UTC(y, m + 1, 1);
+      if (from > now.getTime()) break;
+      list.push(...JSON.parse(await dl.fetchText(`${KICKERTOOL_API}/tournaments?from=${from}&to=${to}&filter=dtfb`)));
+    }
+  }
+  const known = new Map((cache.prepare('SELECT id, updated_at FROM kickertool').all() as any[]).map(r => [r.id, r.updated_at]));
+  const put = cache.prepare('INSERT OR REPLACE INTO kickertool (id, updated_at, day, name, page, games, names) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const seen = new Set<string>();
+  let fetched = 0, failed = 0;
+  for (const t of list) {
+    if (t.state !== 'finished' || seen.has(t._id)) continue;
+    seen.add(t._id);
+    if (known.get(t._id) === t.updatedAt) continue;
+    try {
+      const c = compactTournament(JSON.parse(await dl.fetchText(`${KICKERTOOL_API}/tournaments/${encodeURIComponent(t._id)}`)), t.date);
+      put.run(t._id, t.updatedAt, c?.day ?? 0, c?.name ?? t.name ?? '', t.resultPage?.name ?? '', JSON.stringify(c?.games ?? []), JSON.stringify(c?.names ?? {}));
+      fetched++;
+      if (fetched % 100 === 0) console.log(`${fetched} tournaments downloaded`);
+    } catch (e) {
+      failed++;
+      console.error(`Kickertool ${t._id} failed: ${e}`);
+    }
+  }
+  console.log(`DTFB calendar: ${seen.size} finished tournaments, ${fetched} downloaded, ${failed} failed`);
+  return failed;
+}
+
+interface Game { day: number; type: CompetitionType; competition: string; key: string; a: string[]; b: string[]; s1: number; s2: number }
+
+const team = (t: string[]) => [...t].sort().join('+');
+/** order-free key of the two teams */
+const pairKey = (a: string[], b: string[]) => [team(a), team(b)].sort().join(' vs ');
+
+const dayNumber = (d: number) => Date.UTC(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100) / 86400_000;
+
+async function main() {
+  const program = new Command()
+    .argument('<sqlite>', 'database to (re)build')
+    .requiredOption('--cache <path>', 'Kickertool cache database (kept between runs)')
+    .option('--region <name=path...>', 'Landesverband databases with player licenses (id:Name=path), in order of name priority', [])
+    .option('--from-year <year>', 'first year of the DTFB calendar', '2025')
+    .option('--no-fetch', 'only build from the cache')
+    .option('--delay <ms>', 'pause between HTTP requests', '200')
+    .parse();
+  const opts = program.opts();
+  const out = program.args[0];
+
+  const cache = new Database(opts.cache);
+  cache.exec(CACHE_SCHEMA);
+  let failures = 0;
+  if (opts.fetch) failures += await syncCalendar(cache, new Downloader(parseInt(opts.delay, 10)), parseInt(opts.fromYear, 10));
+
+  const names = new Map<string, { name: string; day: number }>();
+  const sourceOf = new Map<string, { region: string; id: number }>();
+  const games: Game[] = [];
+
+  // ---- Kickertool
+  const kt = cache.prepare('SELECT id, day, name, page, games, names FROM kickertool WHERE day > 0 ORDER BY day, id').all() as any[];
+  const ktIndex = new Map<string, number[]>(); // pairKey -> days, for de-duplication
+  for (const t of kt) {
+    const list: CompactGame[] = JSON.parse(t.games);
+    if (list.length === 0) continue;
+    for (const [lic, name] of Object.entries(JSON.parse(t.names) as Record<string, string>)) {
+      const old = names.get(lic);
+      if (name && (!old || t.day >= old.day)) names.set(lic, { name, day: t.day });
+    }
+    const competition = t.page && !String(t.name).includes(t.page) ? `${t.name} (${t.page})` : String(t.name);
+    for (const [a, b, r] of list) {
+      const [s1, s2] = r === 0.5 ? [1, 1] : r === 1 ? [1, 0] : [0, 1];
+      games.push({ day: t.day, type: CompetitionType.Tournament, competition: `kt:${t.id}\t${competition}`, key: t.id, a, b, s1, s2 });
+      const k = pairKey(a, b);
+      (ktIndex.get(k) ?? ktIndex.set(k, []).get(k)!).push(dayNumber(t.day));
+    }
+  }
+  const ktGames = games.length;
+
+  // ---- Landesverbände
+  let lvGames = 0, duplicates = 0;
+  for (const spec of opts.region as string[]) {
+    const [regionSpec, path] = spec.split('=');
+    const [region, regionName = region] = regionSpec.split(':');
+    if (!existsSync(path)) { console.warn(`${region}: ${path} missing, skipped`); continue; }
+    const db = new Database(path, { readonly: true });
+    const hasLicenses = db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'player_licenses'").get();
+    if (!hasLicenses) { console.warn(`${region}: no licenses read yet, skipped`); db.close(); continue; }
+    const lic = new Map((db.prepare('SELECT player_id, license FROM player_licenses WHERE license IS NOT NULL').all() as any[])
+      .map(r => [r.player_id as number, r.license as string]));
+    for (const p of db.prepare('SELECT id, firstName, lastName FROM players').all() as any[]) {
+      const l = lic.get(p.id);
+      if (!l || sourceOf.has(l)) continue; // the first region wins
+      sourceOf.set(l, { region, id: p.id });
+    }
+    const rows = db.prepare(`SELECT m.position, m.type AS mtype, m.score1, m.score2, m.p1, m.p2, m.p11, m.p22,
+        c.id AS cid, c.type, c.name, c.year, c.month, c.day
+      FROM matches m JOIN competitions c ON c.id = m.competition_id
+      ORDER BY c.year, c.month, c.day, c.id, m.position, m.id`).all() as any[];
+    let n = 0;
+    for (const r of rows) {
+      const ids = r.mtype === 1 ? [r.p1, r.p2] : [r.p1, r.p11, r.p2, r.p22];
+      const ls = ids.map((id: number) => lic.get(id));
+      if (ls.some((l: string | undefined) => !l)) continue;
+      const half = ls.length / 2;
+      const a = ls.slice(0, half) as string[], b = ls.slice(half) as string[];
+      const day = r.year * 10000 + r.month * 100 + r.day;
+      // already counted from a Kickertool tournament?
+      const days = ktIndex.get(pairKey(a, b));
+      const i = days ? days.findIndex(d => Math.abs(d - dayNumber(day)) <= 1) : -1;
+      if (i >= 0) { days!.splice(i, 1); duplicates++; continue; }
+      games.push({ day, type: r.type, competition: `${region}:${r.cid}\t${regionName}: ${r.name}`, key: `${region}:${r.cid}`, a, b, s1: r.score1, s2: r.score2 });
+      n++;
+    }
+    console.log(`${region}: ${lic.size} players with license, ${n} games added`);
+    lvGames += n;
+    db.close();
+  }
+
+  // ---- build
+  const tmp = `${out}.tmp`;
+  rmSync(tmp, { force: true });
+  const db = new ScraperDatabase(tmp, 18, 24);
+  db.transaction(() => {
+    db.exec(`CREATE TABLE IF NOT EXISTS player_licenses (
+      player_id integer NOT NULL, license text, checked_at integer NOT NULL, primary key (player_id))`);
+    db.exec(`CREATE TABLE IF NOT EXISTS national_sources (
+      player_id integer NOT NULL, region text NOT NULL, regional_id integer NOT NULL, primary key (player_id))`);
+    const used = new Set(games.flatMap(g => [...g.a, ...g.b]));
+    const regionalName = new Map<string, string>();
+    for (const spec of opts.region as string[]) {
+      const [regionSpec, path] = spec.split('=');
+    const [region, regionName = region] = regionSpec.split(':');
+      if (!existsSync(path)) continue;
+      const rdb = new Database(path, { readonly: true });
+      for (const [l, s] of sourceOf) {
+        if (s.region !== region || regionalName.has(l)) continue;
+        const p = rdb.prepare('SELECT firstName, lastName FROM players WHERE id = ?').get(s.id) as any;
+        if (p) regionalName.set(l, `${p.firstName ?? ''}\u0000${p.lastName ?? ''}`);
+      }
+      rdb.close();
+    }
+    for (const l of used) {
+      const id = licenseId(l);
+      // names: the Landesverband's spelling (privacy requests are applied there), else Kickertool's newest
+      const regional = regionalName.get(l);
+      let first: string, last: string;
+      if (regional) [first, last] = regional.split('\u0000');
+      else {
+        const full = names.get(l)?.name ?? l;
+        const i = full.lastIndexOf(' ');
+        [first, last] = i > 0 ? [full.slice(0, i), full.slice(i + 1)] : [full, ''];
+      }
+      db.addPlayer(id, first, last);
+      db.setLicense(id, l);
+      const s = sourceOf.get(l);
+      if (s) db.run('INSERT OR REPLACE INTO national_sources (player_id, region, regional_id) VALUES (?, ?, ?)', id, s.region, s.id);
+    }
+    games.sort((x, y) => x.day - y.day); // stable: keeps the order within a day
+    const comps = new Map<string, number>();
+    const positions = new Map<number, number>();
+    for (const g of games) {
+      let cid = comps.get(g.competition);
+      if (cid == null) {
+        const name = g.competition.split('\t')[1];
+        cid = db.addCompetition(comps.size + 1, g.type, name,
+          { year: Math.floor(g.day / 10000), month: Math.floor(g.day / 100) % 100, day: g.day % 100, hour: 12, minute: 0 });
+        comps.set(g.competition, cid);
+      }
+      const pos = positions.get(cid) ?? 0;
+      positions.set(cid, pos + 1);
+      if (g.a.length === 1) db.addSingleMatch(cid, pos, g.s1, g.s2, licenseId(g.a[0]), licenseId(g.b[0]));
+      else db.addDoubleMatch(cid, pos, g.s1, g.s2, licenseId(g.a[0]), licenseId(g.a[1]), licenseId(g.b[0]), licenseId(g.b[1]));
+    }
+    console.log(`Built: ${comps.size} competitions, ${games.length} games (${ktGames} Kickertool, ${lvGames} Landesverbände, ${duplicates} duplicates skipped), ${used.size} players`);
+  });
+  db.recompute();
+  db.close();
+  renameSync(tmp, out);
+  cache.close();
+  if (failures > 0) process.exitCode = 2;
+}
+
+if (process.argv[1]?.endsWith('national.ts') || process.argv[1]?.endsWith('national.js')) {
+  main().catch(e => { console.error(e); process.exit(1); });
+}

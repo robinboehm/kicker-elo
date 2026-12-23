@@ -26,6 +26,7 @@ import {
   scrapeLeagueGame,
   scrapeLeagueSeason,
   scrapeTournament,
+  parseLicense,
   scrapeTournamentOverview,
   scrapeTournamentPage,
   TournamentSource,
@@ -34,7 +35,8 @@ import {
 
 const TOURNAMENT_OVERVIEW: Record<TournamentSource, string> = {
   [TournamentSource.TFVB]: 'https://tfvb.de/index.php/turniere',
-  [TournamentSource.DTFB]: 'https://dtfb.de/wettbewerbe/turnierserie/turnierergebnisse'
+  [TournamentSource.DTFB]: 'https://dtfb.de/wettbewerbe/turnierserie/turnierergebnisse',
+  [TournamentSource.MTFV]: 'https://mtfv.de/turnierergebnisse?view=sportsmanager'
 };
 
 /** Reads sources/player-merges.tsv: "old id<TAB>kept id", # comments. */
@@ -218,6 +220,26 @@ async function syncKickertool(db: ScraperDatabase, downloader: Downloader, slugs
   return { changed, failures };
 }
 
+/** Licenses are only needed for the Germany-wide rating; they do not change any ELO here. */
+async function syncLicenses(db: ScraperDatabase, downloader: Downloader, urlTemplate: string, recheckDays: number, max: number) {
+  const ids = db.playersWithoutLicense(Math.floor(Date.now() / 1000) - recheckDays * 86400).slice(0, max);
+  let found = 0;
+  let failures = 0;
+  for (const id of ids) {
+    try {
+      const $ = await downloader.download(urlTemplate.replace('{id}', String(id)));
+      const license = parseLicense($.html());
+      db.setLicense(id, license);
+      if (license) found++;
+    } catch (e) {
+      failures++;
+      console.error(`License of player ${id} failed: ${e}`);
+    }
+  }
+  console.log(`Licenses: ${ids.length} profiles read, ${found} with license`);
+  return { failures };
+}
+
 async function main() {
   program
     .name('kicker-elo-scraper')
@@ -234,6 +256,9 @@ async function main() {
     .option('-r, --recompute', 'force recomputation of ELO')
     .option('--kickertool <path>', 'file with Kickertool result page slugs (live.kickertool3.de/<slug>), one per line: draws of tournament games')
     .option('--kickertool-recheck-days <days>', 'read Kickertool tournaments of the last N days again while not all games are matched', '60')
+    .option('--licenses <url>', 'read DTFB license numbers from player profile pages, URL with {id}, e.g. https://tfvb.de/index.php/landesliga?task=spieler_details&id={id}')
+    .option('--licenses-recheck-days <days>', 'look again for players without license after N days', '30')
+    .option('--licenses-max <n>', 'profile pages to read per run at most', '3000')
     .option('--merges <path>', 'file with duplicate profiles of one person (old id, kept id), applied before scraping')
     .option('--names <path>', 'file with fixed player names (privacy requests, renames), applied after scraping')
     .parse();
@@ -352,6 +377,12 @@ async function main() {
       const r = await syncKickertool(db, downloader, slugs, parseInt(opts.kickertoolRecheckDays, 10) || 0);
       failures += r.failures;
       if (r.changed > 0) changed = true;
+    }
+
+    if (opts.licenses) {
+      const r = await syncLicenses(db, downloader, String(opts.licenses),
+        parseInt(opts.licensesRecheckDays, 10) || 30, parseInt(opts.licensesMax, 10) || 3000);
+      failures += r.failures;
     }
 
     if (opts.names) {

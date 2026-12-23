@@ -74,6 +74,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS kickertool_tournaments (
     id text NOT NULL, updated_at text, day_key integer, played integer, matched integer, draws integer,
     primary key (id))`,
+  // DTFB license ("Nationale Spielernr.", e.g. 02-1234) from the player's profile page; null = none shown
+  `CREATE TABLE IF NOT EXISTS player_licenses (
+    player_id integer NOT NULL, license text, checked_at integer NOT NULL,
+    primary key (player_id))`,
   'CREATE INDEX IF NOT EXISTS played_matches_player_index ON played_matches(player_id)',
   'CREATE INDEX IF NOT EXISTS played_matches_match_index ON played_matches(match_id)',
   'CREATE INDEX IF NOT EXISTS elo_combined_match_index ON elo_combined(played_match_id)',
@@ -299,7 +303,20 @@ export class ScraperDatabase {
   }
 
   /** Kickertool tournament already read, or undefined. */
-  getKickertoolTournament(id: string): { updatedAt: string; dayKey: number; played: number; matched: number } | undefined {
+/** Players whose license was never looked up, or not found and last checked before `recheckBefore` (unix s). */
+  playersWithoutLicense(recheckBefore: number): number[] {
+    return (this.db.prepare(
+      `SELECT p.id FROM players p LEFT JOIN player_licenses l ON l.player_id = p.id
+       WHERE p.id > 0 AND (l.player_id IS NULL OR (l.license IS NULL AND l.checked_at < ?)) ORDER BY p.id`
+    ).all(recheckBefore) as { id: number }[]).map((r) => r.id);
+  }
+
+  setLicense(playerId: number, license: string | null) {
+    this.db.prepare('INSERT OR REPLACE INTO player_licenses (player_id, license, checked_at) VALUES (?, ?, ?)')
+      .run(playerId, license, Math.floor(Date.now() / 1000));
+  }
+
+    getKickertoolTournament(id: string): { updatedAt: string; dayKey: number; played: number; matched: number } | undefined {
     return this.db
       .prepare('SELECT updated_at AS updatedAt, day_key AS dayKey, played, matched FROM kickertool_tournaments WHERE id = ?')
       .get(id) as any;
@@ -394,6 +411,14 @@ export class ScraperDatabase {
       .prepare('SELECT position, p1, p2, p11, p22 FROM tournament_draws WHERE competition_id = ?')
       .all(competitionId) as any[];
     return new Map(rows.map(r => [r.position, `${r.p1},${r.p2},${r.p11},${r.p22}`]));
+  }
+
+  exec(sql: string) {
+    this.db.exec(sql);
+  }
+
+  run(sql: string, ...params: unknown[]) {
+    this.db.prepare(sql).run(...params);
   }
 
   /** Runs `fn` in one transaction (used to store one scraped game atomically). */
