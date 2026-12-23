@@ -2,7 +2,8 @@
 # Updates the rating of one Landesverband (a SportsManager site of
 # src/scraper/sites.ts, whose id is also its region id in src/regions.ts):
 # download db-<site>.sqlite, find new league competitions, scrape the two
-# newest tournament seasons and recent games, verify, upload.
+# newest tournament seasons and recent games, draws from the Kickertool cache
+# of the Germany-wide rating (de-cache.sqlite, if present), verify, upload.
 # The first full scrape (all seasons) takes hours and is done by hand; without
 # a stored database this does nothing.
 #
@@ -17,8 +18,10 @@ if ! "$here/data.sh" get "$db.gz"; then
 fi
 gunzip -f "$db.gz" || exit 1
 npx tsx src/scraper/discover-sources.ts "sources/$site-league.sources" "$site" || echo "$site: discovery failed, known leagues only"
+kickertool=()
+[ -f de-cache.sqlite ] && kickertool=(--kickertool-cache de-cache.sqlite)
 npm run scrape -- "$db" -l "sources/$site-league.sources" -s "$site" -t latest \
-  --refresh-days "$refresh" --licenses --licenses-max 400
+  --refresh-days "$refresh" --licenses --licenses-max 400 "${kickertool[@]}"
 rc=$?
 [ $rc -eq 0 ] || [ $rc -eq 2 ] || exit $rc
 set -e

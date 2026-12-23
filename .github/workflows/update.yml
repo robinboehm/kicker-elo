@@ -117,6 +117,15 @@ jobs:
           gzip -9 -k -f "$DB"
           .github/scripts/data.sh put "$DB.gz" db-tfvb.previous.sqlite.gz public/changes.json
 
+      # Kickertool games of the DTFB calendar, kept by the Germany-wide rating:
+      # the Landesverbände take their draws from it (matched by license)
+      - name: Kickertool cache – download
+        if: env.DATA_TOKEN != ''
+        continue-on-error: true
+        run: |
+          .github/scripts/data.sh get de-cache.sqlite.gz &&
+            gunzip -f de-cache.sqlite.gz || echo "no Kickertool cache yet"
+
       # ---- Landesverbände with a SportsManager site (src/scraper/sites.ts); each
       # one on its own: a failing or slow site does not stop the others
       - name: Landesverbände – scrape
@@ -137,8 +146,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 40
         run: |
-          .github/scripts/data.sh get de-cache.sqlite.gz &&
-            gunzip -f de-cache.sqlite.gz || echo "no Kickertool cache yet, downloading everything"
+          [ -f de-cache.sqlite ] || echo "no Kickertool cache yet, downloading everything"
           regions=(--region berlin:Berlin="$DB")
           for site in $LANDESVERBAENDE; do
             [ -f "db-$site.sqlite" ] || { .github/scripts/data.sh get "db-$site.sqlite.gz" && gunzip -f "db-$site.sqlite.gz"; } || continue

@@ -10,6 +10,7 @@ process.env.TZ = 'Europe/Berlin';
 
 import { readFileSync } from 'node:fs';
 import { program } from 'commander';
+import Database from 'better-sqlite3';
 import { CompetitionType } from '../types/database.js';
 import { ScraperDatabase } from './database.js';
 import { Downloader } from './downloader.js';
@@ -216,6 +217,50 @@ async function syncKickertool(db: ScraperDatabase, downloader: Downloader, slugs
   return { changed, failures };
 }
 
+/**
+ * Draws from the Kickertool tournaments of the DTFB calendar, as kept in the
+ * cache of the Germany-wide rating (national.ts --cache). Its games carry DTFB
+ * licenses, so they are matched by the players' licenses instead of names: this
+ * works for every Landesverband whose profiles show licenses, without knowing
+ * its Kickertool result pages. Only the draw flag is used, nothing is stored
+ * from Kickertool but the tournament id.
+ */
+function syncKickertoolCache(db: ScraperDatabase, cachePath: string, recheckDays: number) {
+  const today = (() => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); })();
+  const recheckFrom = shiftDay(today, -recheckDays);
+  const cache = new Database(cachePath, { readonly: true });
+  const rows = cache.prepare("SELECT id, updated_at, day, name, games FROM kickertool WHERE day > 0 AND games != '[]'").all() as any[];
+  cache.close();
+  let read = 0, matchedTotal = 0, drawsTotal = 0;
+  for (const r of rows) {
+    const prev = db.getKickertoolTournament(r.id);
+    if (prev && prev.updatedAt === r.updated_at && !(prev.matched < prev.played && prev.dayKey >= recheckFrom)) continue;
+    const list: [string[], string[], number][] = JSON.parse(r.games);
+    const t = { dayKey: r.day as number, games: list.map(([a, b, x]) => ({ teams: [[...a].sort(), [...b].sort()] as [string[], string[]], draw: x === 0.5 })) };
+    const stored: StoredGame[] = db.tournamentGames(shiftDay(t.dayKey, -1), shiftDay(t.dayKey, 1)).map(g => ({
+      matchId: g.matchId,
+      competitionId: g.competitionId,
+      dayKey: g.dayKey,
+      position: g.position,
+      teams: (g.type === 1 ? [[g.l1], [g.l2]] : [[g.l1, g.l11], [g.l2, g.l22]]).map(team => team.map(l => l ?? '').sort()) as [string[], string[]],
+    }));
+    read++;
+    const matched = matchGames(t as any, stored);
+    const games = matched.flatMap((g, i) => (g ? [{ matchId: g.matchId, draw: t.games[i].draw }] : []));
+    const draws = games.filter(g => g.draw).length;
+    db.transaction(() => {
+      db.setKickertoolGames(r.id, games);
+      db.saveKickertoolTournament(r.id, r.updated_at, t.dayKey, t.games.length, games.length, draws);
+    });
+    matchedTotal += games.length;
+    drawsTotal += draws;
+    if (games.length) console.log(`Kickertool ${t.dayKey} ${r.name}: ${games.length}/${t.games.length} games matched, ${draws} draws`);
+  }
+  const changed = db.transaction(() => db.reconcileTournamentDraws());
+  console.log(`Kickertool (DTFB calendar): ${read} tournaments checked, ${matchedTotal} games matched, ${drawsTotal} draws, ${changed} games changed`);
+  return { changed };
+}
+
 /** Licenses are only needed for the Germany-wide rating; they do not change any ELO here. */
 async function syncLicenses(db: ScraperDatabase, downloader: Downloader, urlTemplate: string, recheckDays: number, max: number) {
   const ids = db.playersWithoutLicense(Math.floor(Date.now() / 1000) - recheckDays * 86400).slice(0, max);
@@ -251,6 +296,7 @@ async function main() {
     .option('--backfill-unrated', 'also read all stored tournaments of the given seasons, but only to store games without rating and final standings (rated matches stay untouched)')
     .option('-r, --recompute', 'force recomputation of ELO')
     .option('--kickertool <path>', 'file with Kickertool result page slugs (live.kickertool3.de/<slug>), one per line: draws of tournament games')
+    .option('--kickertool-cache <path>', 'Kickertool cache of the Germany-wide rating (de-cache.sqlite): draws of tournament games, matched by DTFB license')
     .option('--kickertool-recheck-days <days>', 'read Kickertool tournaments of the last N days again while not all games are matched', '60')
     .option('--licenses [url]', 'read DTFB license numbers from player profile pages, URL with {id} (default: a profile URL of the site), e.g. https://tfvb.de/index.php/landesliga?task=spieler_details&id={id}')
     .option('--licenses-recheck-days <days>', 'look again for players without license after N days', '30')
@@ -391,6 +437,11 @@ async function main() {
       const r = await syncLicenses(db, downloader, opts.licenses === true ? profileUrl(site) : String(opts.licenses),
         parseInt(opts.licensesRecheckDays, 10) || 30, parseInt(opts.licensesMax, 10) || 3000);
       failures += r.failures;
+    }
+
+    if (opts.kickertoolCache) {
+      const r = syncKickertoolCache(db, String(opts.kickertoolCache), parseInt(opts.kickertoolRecheckDays, 10) || 0);
+      if (r.changed > 0) changed = true;
     }
 
     if (opts.names) {

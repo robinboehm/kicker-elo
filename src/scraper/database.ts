@@ -335,9 +335,11 @@ export class ScraperDatabase {
     matchId: number; competitionId: number; dayKey: number; position: number; type: number;
     p1: number; p2: number; p11: number; p22: number;
     n1: string; n2: string; n11: string | null; n22: string | null;
+    l1: string | null; l2: string | null; l11: string | null; l22: string | null;
   }[] {
     const name = (col: string, alias: string) =>
-      `(SELECT firstName || ' ' || lastName FROM players WHERE id = m.${col}) AS ${alias}`;
+      `(SELECT firstName || ' ' || lastName FROM players WHERE id = m.${col}) AS ${alias},
+       (SELECT license FROM player_licenses WHERE player_id = m.${col}) AS ${alias.replace('n', 'l')}`;
     return this.db.prepare(`
       SELECT m.id AS matchId, c.id AS competitionId, c.year * 10000 + c.month * 100 + c.day AS dayKey,
              m.position, m.type, m.p1, m.p2, m.p11, m.p22,
