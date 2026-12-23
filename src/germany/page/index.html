@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deutschland-ELO Prototyp</title>
+<meta name="claude:search" content="Prototyp einer deutschlandweiten Tischfußball-ELO-Rangliste aus den öffentlichen Turnieren des DTFB-Turnierkalenders. Eine sortierte Tabelle mit Kombi-, Einzel- und Doppel-ELO, filterbar nach Landesverband, Aktivität und Mindestspielzahl, mit Suche. Blaues Kopfband mit den Kennzahlen, darunter die Rangliste.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e6eef7);--mute:light-dark(#4d5f75,#9db0c6);--line:light-dark(#dfe7ef,#1f3349);--sky:#4fb3e8;--band:light-dark(#4fb3e8,#123a5a);--bandink:light-dark(#0b1726,#e6eef7);--acc:#ff7a1a;--row:light-dark(#f4f8fb,#10233a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,48px)}h2{font-size:24px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{background:var(--band);color:var(--bandink);padding:28px 0 32px}
+header p{max-width:70ch;margin:12px 0 0}
+.note{display:inline-block;background:var(--acc);color:#10223a;font-weight:600;font-size:13px;border-radius:4px;padding:2px 8px;margin-bottom:12px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-top:24px}
+.figs b{display:block;font:600 clamp(26px,3.4vw,36px)/1.1 Outfit,Inter,sans-serif}
+.figs span{font-size:14px}
+main{padding:24px 0 48px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 0 16px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+select,input{font:16px Inter,sans-serif;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=search]{min-width:min(260px,100%)}
+select:focus,input:focus,button:focus{outline:3px solid var(--sky);outline-offset:1px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--row);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:start;font-size:13px;color:var(--mute);font-weight:600;padding:8px;border-bottom:2px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}
+tbody tr:nth-child(even){background:var(--row)}
+.lv{font-size:13px;color:var(--mute);white-space:nowrap}
+.top{color:var(--acc);font-weight:600}
+.pager{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
+.meta{color:var(--mute);font-size:14px}
+.lvs{display:grid;gap:6px;margin:8px 0 32px}
+.lvrow{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4em;gap:10px;align-items:center;font-size:14px}
+.bar{height:14px;background:var(--sky);border-radius:3px}
+section{margin-top:40px}
+section p{max-width:75ch}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.hide-s{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="note">Prototyp · nicht öffentlich</span>
+    <h1 id="title">Deutschland-ELO aus dem DTFB-Turnierkalender</h1>
+    <p id="lead">Alle öffentlichen Turniere auf turniere.dtfb.de ab 2025, gewertet werden Spiele, in denen alle Spieler:innen eine DTFB-Lizenz haben. Gleiche Berechnung wie die Berliner ELO (Turniere k = 24).</p>
+    <div class="figs" id="figs"></div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="ctl">
+    <label>Landesverband<select id="lv"><option value="">Alle</option></select></label>
+    <label>Aktiv<select id="act"><option value="365" selected>letzte 12 Monate</option><option value="0">alle</option></select></label>
+    <label>Mindestens<select id="min"><option value="1">1 Spiel</option><option value="20" selected>20 Spiele</option><option value="50">50 Spiele</option><option value="100">100 Spiele</option></select></label>
+    <label>Suche<input id="q" type="search" placeholder="Name oder Lizenz"></label>
+  </div>
+  <p class="meta" id="count">Lade Daten …</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="n">Platz</th><th>Name</th><th>LV</th><th class="n">Kombi</th><th class="n hide-s">Einzel</th><th class="n hide-s">Doppel</th><th class="n">Spiele</th><th class="n hide-s">S / U / N</th><th class="n hide-s">zuletzt</th><th class="n" id="bh" title="Berliner ELO (elo.tfcb.de), nur LV 02 bei eindeutigem Namen">Berlin</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="pager"><button id="prev" type="button">← Zurück</button><span class="meta" id="page"></span><button id="next" type="button">Weiter →</button></div>
+
+  <section>
+    <h2>Gewertete Spieler:innen je Landesverband</h2>
+    <p class="meta">Die Lizenznummer beginnt mit dem Landesverband (02 = Berlin). Für die anderen Codes stehen hier die Veranstalter, bei denen ihre Spieler:innen am meisten spielen, bis die offizielle Liste vorliegt.</p>
+    <div class="lvs" id="lvs"></div>
+  </section>
+  <section>
+    <h2>Was der Prototyp zeigt und was nicht</h2>
+    <p id="facts"></p>
+    <p>Spiele mit Gästen ohne Lizenz zählen nicht, Monster-DYP-Spiele zählen als Doppel. Alle starten Anfang 2025 bei 1000, die Werte sind im ersten Jahr noch wenig belastbar. Ligen der Länder sind nicht enthalten, weil sie nicht über Kickertool laufen. Die Spalte „Berlin“ zeigt zum Vergleich die Berliner ELO, wenn der Name eindeutig zu einem tfvb-Profil passt.</p>
+  </section>
+</main>
+<script>
+{
+  const $ = (i) => document.getElementById(i);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const de = (n) => n.toLocaleString('de-DE');
+  const day = (k) => `${String(k % 100).padStart(2, '0')}.${String(Math.floor(k / 100) % 100).padStart(2, '0')}.${Math.floor(k / 10000)}`;
+  const PER = 100;
+  let D, page = 0, list = [];
+  const lvName = (lv) => (lv === '02' ? 'Berlin' : (D.lvs.find((l) => l.lv === lv)?.pages ?? []).slice(0, 2).join(', '));
+
+  function today(minus) {
+    const d = new Date(); d.setDate(d.getDate() - minus);
+    return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  }
+
+  function filter() {
+    const lv = $('lv').value, act = +$('act').value, min = +$('min').value, q = $('q').value.trim().toLowerCase();
+    const from = act ? today(act) : 0;
+    const base = D.players.filter((p) => (!lv || p[1].startsWith(lv + '-')) && p[11] >= from && p[5] >= min);
+    // shared rank on equal ELO, before the search narrows the list
+    let rank = 0;
+    base.forEach((p, i) => { if (i === 0 || p[2] !== base[i - 1][2]) rank = i + 1; p.rank = rank; });
+    list = q ? base.filter((p) => p[0].toLowerCase().includes(q) || p[1].includes(q)) : base;
+    $('count').textContent = `${de(list.length)} Spieler:innen` + (q ? ` (Suche in ${de(base.length)})` : '');
+    page = 0; render();
+  }
+
+  function render() {
+    const rows = list.slice(page * PER, page * PER + PER);
+    $('rows').innerHTML = rows.map((p) => `<tr>
+      <td class="n${p.rank <= 3 ? ' top' : ''}">${p.rank}</td>
+      <td>${esc(p[0])}</td>
+      <td class="lv" title="${esc(lvName(p[1].slice(0, 2)))}">${esc(p[1].slice(0, 2))}</td>
+      <td class="n"><b>${p[2]}</b></td><td class="n hide-s">${p[3]}</td><td class="n hide-s">${p[4]}</td>
+      <td class="n">${de(p[5])}</td><td class="n hide-s">${p[6]} / ${p[7]} / ${p[8]}</td><td class="n hide-s">${day(p[11])}</td>
+      <td class="n">${p[12] ?? ''}</td></tr>`).join('');
+    const pages = Math.max(1, Math.ceil(list.length / PER));
+    $('page').textContent = `Seite ${page + 1} von ${pages}`;
+    $('prev').disabled = page === 0; $('next').disabled = page >= pages - 1;
+  }
+
+  async function start() {
+    D = await (await fetch('data.json')).json();
+    const s = D.stats;
+    $('figs').innerHTML = [
+      [de(s.players), 'lizenzierte Spieler:innen gewertet'],
+      [de(s.tournaments), `Turniere von ${de(s.pages)} Veranstaltern`],
+      [de(s.rated), 'gewertete Spiele'],
+      [`${Math.round((100 * s.rated) / s.games)} %`, `aller ${de(s.games)} Spiele (Rest mit Gästen)`],
+    ].map(([b, t]) => `<div><b>${esc(b)}</b><span>${esc(t)}</span></div>`).join('');
+    $('facts').textContent = `Stand ${day(s.to)}, Spiele seit ${day(s.from)}. Davon ${de(s.draws)} Unentschieden; ${de(s.skippedShape)} Spiele mit mehr als zwei Personen pro Seite sind nicht gewertet.`;
+    $('lv').innerHTML += D.lvs.map((l) => `<option value="${esc(l.lv)}">${esc(l.lv)} · ${esc(l.lv === '02' ? 'Berlin' : l.pages.slice(0, 2).join(', '))} (${de(l.players)})</option>`).join('');
+    const max = Math.max(...D.lvs.map((l) => l.players));
+    $('lvs').innerHTML = D.lvs.map((l) => `<div class="lvrow"><span><b>${esc(l.lv)}</b> · ${esc(l.lv === '02' ? 'Berlin' : l.pages.join(', '))}</span><div class="bar" style="width:${(100 * l.players) / max}%"></div><span class="n">${de(l.players)}</span></div>`).join('');
+    for (const id of ['lv', 'act', 'min']) $(id).addEventListener('change', filter);
+    $('q').addEventListener('input', filter);
+    $('prev').addEventListener('click', () => { page--; render(); });
+    $('next').addEventListener('click', () => { page++; render(); });
+    filter();
+  }
+  start().catch((e) => { $('count').textContent = 'Daten konnten nicht geladen werden: ' + e.message; });
+}
+</script>
+</body>
+</html>
