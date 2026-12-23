@@ -15,9 +15,10 @@
 # fail without failing the run. Their databases hold names from outside Berlin,
 # so they are only collected in the private repository. The site builds each
 # stored one; those still marked hidden in src/regions.ts only under their URL.
-#   db-mtfv.sqlite.gz  Mitteldeutschland (mtfv.de)
-#   db-de.sqlite.gz    Deutschland (DTFB calendar via Kickertool + the Landesverbände above,
-#                      players by DTFB license); de-cache.sqlite.gz keeps the Kickertool downloads
+#   db-<site>.sqlite.gz  the Landesverbände with a SportsManager site (LANDESVERBAENDE
+#                        below, src/scraper/sites.ts), e.g. db-mtfv.sqlite.gz
+#   db-de.sqlite.gz      Deutschland (DTFB calendar via Kickertool + the Landesverbände above,
+#                        players by DTFB license); de-cache.sqlite.gz keeps the Kickertool downloads
 name: Update ratings and deploy
 
 on:
@@ -56,6 +57,8 @@ concurrency:
 env:
   RELEASE_TAG: database
   DB: db-tfvb.sqlite
+  # SportsManager sites of the other Landesverbände (src/scraper/sites.ts)
+  LANDESVERBAENDE: mtfv hamburg nrw niedersachsen saarland schleswig-holstein bremen hessen
 
 jobs:
   update:
@@ -114,32 +117,19 @@ jobs:
           gzip -9 -k -f "$DB"
           .github/scripts/data.sh put "$DB.gz" db-tfvb.previous.sqlite.gz public/changes.json
 
-      # ---- Mitteldeutschland (mtfv.de): league seasons are discovered each run
-      # The first full scrape (all seasons since 2009) takes hours and is done by hand;
-      # without a stored database this step does nothing.
-      - name: MTFV – scrape
+      # ---- Landesverbände with a SportsManager site (src/scraper/sites.ts); each
+      # one on its own: a failing or slow site does not stop the others
+      - name: Landesverbände – scrape
         if: env.DATA_TOKEN != ''
         continue-on-error: true
-        timeout-minutes: 40
+        timeout-minutes: 90
         run: |
-          if ! .github/scripts/data.sh get db-mtfv.sqlite.gz; then
-            echo "no MTFV database stored yet, skipped"; exit 0
-          fi
-          gunzip -f db-mtfv.sqlite.gz
-          npx tsx src/scraper/discover-sources.ts sources/mtfv-league.sources mtfv
-          set +e
-          npm run scrape -- db-mtfv.sqlite \
-            -l sources/mtfv-league.sources \
-            -s mtfv -t 20 21 \
-            --refresh-days ${{ inputs.refresh_days || '45' }} \
-            --licenses 'https://mtfv.de/ligabetrieb/aktuelle-saison?task=spieler_details&id={id}' --licenses-max 400
-          rc=$?
-          [ $rc -eq 0 ] || [ $rc -eq 2 ] || exit $rc
-          set -e
-          npm run verify:elo -- db-mtfv.sqlite
-          sqlite3 db-mtfv.sqlite 'VACUUM'
-          gzip -9 -k -f db-mtfv.sqlite
-          .github/scripts/data.sh put db-mtfv.sqlite.gz
+          for site in $LANDESVERBAENDE; do
+            echo "::group::$site"
+            timeout 15m .github/scripts/scrape-landesverband.sh "$site" ${{ inputs.refresh_days || '45' }} ||
+              echo "::warning::$site failed or timed out (exit $?)"
+            echo "::endgroup::"
+          done
 
       # ---- Deutschland: rebuilt every run from the Kickertool cache and the databases above
       - name: Deutschland – build
@@ -149,10 +139,13 @@ jobs:
         run: |
           .github/scripts/data.sh get de-cache.sqlite.gz &&
             gunzip -f de-cache.sqlite.gz || echo "no Kickertool cache yet, downloading everything"
-          [ -f db-mtfv.sqlite ] || { .github/scripts/data.sh get db-mtfv.sqlite.gz && gunzip -f db-mtfv.sqlite.gz; } || true
+          regions=(--region berlin:Berlin="$DB")
+          for site in $LANDESVERBAENDE; do
+            [ -f "db-$site.sqlite" ] || { .github/scripts/data.sh get "db-$site.sqlite.gz" && gunzip -f "db-$site.sqlite.gz"; } || continue
+            regions+=(--region "$site=db-$site.sqlite")
+          done
           set +e
-          npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
-            --region berlin:Berlin="$DB" --region mtfv:MTFV=db-mtfv.sqlite
+          npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite "${regions[@]}"
           rc=$?
           [ $rc -eq 0 ] || [ $rc -eq 2 ] || exit $rc
           set -e

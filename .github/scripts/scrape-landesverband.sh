@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Updates the rating of one Landesverband (a SportsManager site of
+# src/scraper/sites.ts, whose id is also its region id in src/regions.ts):
+# download db-<site>.sqlite, find new league competitions, scrape the two
+# newest tournament seasons and recent games, verify, upload.
+# The first full scrape (all seasons) takes hours and is done by hand; without
+# a stored database this does nothing.
+#
+#   scrape-landesverband.sh <site> <refresh days>
+set -uo pipefail
+site=$1; refresh=${2:-45}
+db=db-$site.sqlite
+here=$(dirname "$0")
+
+if ! "$here/data.sh" get "$db.gz"; then
+  echo "$site: no database stored yet, skipped"; exit 0
+fi
+gunzip -f "$db.gz" || exit 1
+npx tsx src/scraper/discover-sources.ts "sources/$site-league.sources" "$site" || echo "$site: discovery failed, known leagues only"
+npm run scrape -- "$db" -l "sources/$site-league.sources" -s "$site" -t latest \
+  --refresh-days "$refresh" --licenses --licenses-max 400
+rc=$?
+[ $rc -eq 0 ] || [ $rc -eq 2 ] || exit $rc
+set -e
+npm run verify:elo -- "$db"
+sqlite3 "$db" 'VACUUM'
+gzip -9 -k -f "$db"
+"$here/data.sh" put "$db.gz"

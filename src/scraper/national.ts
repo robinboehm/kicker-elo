@@ -22,6 +22,7 @@ import { Downloader } from './downloader.js';
 import { KICKERTOOL_API } from './kickertool.js';
 import { ScraperDatabase } from './database.js';
 import { CompetitionType } from '../types/database.js';
+import { regionById } from '../regions.js';
 
 const LICENSE = /^\d\d-\d{1,5}$/;
 
@@ -128,7 +129,7 @@ async function main() {
   const program = new Command()
     .argument('<sqlite>', 'database to (re)build')
     .requiredOption('--cache <path>', 'Kickertool cache database (kept between runs)')
-    .option('--region <name=path...>', 'Landesverband databases with player licenses (id:Name=path), in order of name priority', [])
+    .option('--region <spec...>', 'Landesverband databases with player licenses (id=path or id:Name=path; Name defaults to the region name of src/regions.ts), in order of name priority', [])
     .option('--from-year <year>', 'first year of the DTFB calendar', '2025')
     .option('--no-fetch', 'only build from the cache')
     .option('--delay <ms>', 'pause between HTTP requests', '200')
@@ -169,7 +170,7 @@ async function main() {
   let lvGames = 0, duplicates = 0;
   for (const spec of opts.region as string[]) {
     const [regionSpec, path] = spec.split('=');
-    const [region, regionName = region] = regionSpec.split(':');
+    const [region, regionName = regionById(region)?.name ?? region] = regionSpec.split(':');
     if (!existsSync(path)) { console.warn(`${region}: ${path} missing, skipped`); continue; }
     const db = new Database(path, { readonly: true });
     const hasLicenses = db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'player_licenses'").get();
@@ -218,7 +219,7 @@ async function main() {
     const regionalName = new Map<string, string>();
     for (const spec of opts.region as string[]) {
       const [regionSpec, path] = spec.split('=');
-    const [region, regionName = region] = regionSpec.split(':');
+    const [region, regionName = regionById(region)?.name ?? region] = regionSpec.split(':');
       if (!existsSync(path)) continue;
       const rdb = new Database(path, { readonly: true });
       for (const [l, s] of sourceOf) {

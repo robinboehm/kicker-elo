@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { load } from 'cheerio';
 import { parseLicense, scrapeLeagueGame, scrapeTournament, TournamentSource } from '../src/scraper/scrape-utils.ts';
 import { compactTournament, idLicense, licenseId } from '../src/scraper/national.ts';
+import { seasonOptions } from '../src/scraper/sites.ts';
 
 const link = (id: number, name: string) =>
   `<a href="https://mtfv.de/ligabetrieb/aktuelle-saison?task=spieler_details&id=${id}">${name}</a>`;
@@ -29,8 +30,7 @@ test('mtfv.de league game: score split into spans (older seasons)', () => {
   assert.deepEqual(g.matches.map(m => [m.score1, m.score2]), [[3, 5]]);
 });
 
-test('mtfv.de tournament: winner/loser rows without nested tables', () => {
-  const html = `<html><body><div><div>
+const mtfvTournament = `<html><body><div><div>
     <table class="uk-table contentpaneopen"><tr><td>Halle, Samstag, 06.12.2026 11:00, Turnier</td></tr><tr><td>Mini Challenger: OD</td></tr></table>
     </div>
     <div>${link(1, 'Eins, Anna')} ${link(2, 'Zwei, Bert')} ${link(3, 'Drei, Carl')} ${link(4, 'Vier, Dora')}</div>
@@ -39,11 +39,41 @@ test('mtfv.de tournament: winner/loser rows without nested tables', () => {
       <tr class="sectiontableentry1"><td> Eins, Anna<br />Zwei, Bert </td><td id="bildID_2"></td><td> Drei, Carl<br />Vier, Dora </td><td id="bildID_3"></td></tr>
       <tr class="sectiontableentry2"><td> Drei, Carl<br />Vier, Dora </td><td id="bildID_4"></td><td> Eins, Anna<br />Zwei, Bert </td><td id="bildID_5"></td></tr>
     </table></div></body></html>`;
-  const t = scrapeTournament(load(html), TournamentSource.MTFV);
+
+/** tfvh.de: header table without "uk-table", one nested table per side like tfvb.de */
+const side = (...names: string[]) => `<table><tbody>${names.map(n => `<tr><td>${n}</td></tr>`).join('')}</tbody></table>`;
+const nestedTournament = `<html><body>
+    <table class="contentpaneopen"><tr><td>Alsfeld Stadthalle, Sa., 28.11.2026 00:00 Uhr, 34Meldungen</td></tr><tr><td>Landesmeisterschaft 2026: Herren Einzel</td></tr></table>
+    <table class="contentpaneopen"><tr class="sectiontableentry1"><td>1</td><td>${link(1, 'Eins, Anna')}</td></tr></table>
+    <div>${link(2, 'Zwei, Bert')} ${link(3, 'Drei, Carl')}</div>
+    <table>
+      <tr class="sectiontableentry1"><td>${side('Eins, Anna')}</td><td>${side('Zwei, Bert')}</td></tr>
+      <tr class="sectiontableentry2"><td>${side('Eins, Anna')}</td><td>${side('Drei, Carl')}</td></tr>
+    </table></body></html>`;
+
+for (const source of [TournamentSource.MTFV, TournamentSource.AUTO]) {
+  test(`mtfv.de tournament (${source}): winner/loser rows without nested tables`, () => {
+    const t = scrapeTournament(load(mtfvTournament), source);
+    assert.notEqual(typeof t, 'string', String(t));
+    if (typeof t === 'string') return;
+    // read bottom-up like tfvb.de: the last row is the first game
+    assert.deepEqual(t.matches.map(m => m.playerIds), [[3, 4, 1, 2], [1, 2, 3, 4]]);
+  });
+}
+
+test('tfvh.de tournament (auto): plain header table, nested tables per side', () => {
+  const t = scrapeTournament(load(nestedTournament), TournamentSource.AUTO);
   assert.notEqual(typeof t, 'string', String(t));
   if (typeof t === 'string') return;
-  // read bottom-up like tfvb.de: the last row is the first game
-  assert.deepEqual(t.matches.map(m => m.playerIds), [[3, 4, 1, 2], [1, 2, 3, 4]]);
+  assert.equal(t.name, 'Landesmeisterschaft 2026: Herren Einzel');
+  assert.deepEqual(t.dateTime, { day: 28, month: 11, year: 2026, hour: 0, minute: 0 });
+  assert.deepEqual(t.matches.map(m => m.playerIds), [[1, 3], [1, 2]]);
+});
+
+test('tournament seasons of a SportsManager site, newest first', () => {
+  const html = `<select name="other"><option value="9">x</option></select>
+    <select name="filter_saison_id" onchange="this.form.submit()"><option value="28" selected="selected">2026/27</option><option value="27">2025/26</option></select>`;
+  assert.deepEqual(seasonOptions(html), ['28', '27']);
 });
 
 test('license from a SportsManager profile page', () => {

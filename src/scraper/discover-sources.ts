@@ -6,22 +6,14 @@
  *
  *   npm run sources:discover -- sources/tfvb-league.sources
  *   npm run sources:discover -- sources/mtfv-league.sources mtfv
+ *   npm run sources:discover -- sources/hamburg-league.sources hamburg
+ *
+ * Sites without fixed league menus (src/scraper/sites.ts): every
+ * "?view=sportsmanager" menu link of the home page that lists competitions.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { load, collectElements, root, attr } from './html.js';
-
-const SITES: Record<string, { base: string; menus: string[] }> = {
-  tfvb: {
-    base: 'https://tfvb.de/index.php',
-    /** Berlin-internal competitions with league-style match reports */
-    menus: [
-      'landesliga', 'verbandsliga', 'bezirksliga', 'kreisliga', 'uebergangsliga',
-      'pokal', 'b-pokal', 'relegation', 'qualifikation-regionalliga'
-    ],
-  },
-  /** all MTFV leagues of a season are listed on one page */
-  mtfv: { base: 'https://mtfv.de', menus: ['ligabetrieb/aktuelle-saison'] },
-};
+import { siteById } from './sites.js';
 
 async function post(url: string, body: Record<string, string>): Promise<string> {
   const res = await fetch(url, {
@@ -34,35 +26,76 @@ async function post(url: string, body: Record<string, string>): Promise<string> 
 }
 
 const target = process.argv[2] ?? 'sources/tfvb-league.sources';
-const site = SITES[process.argv[3] ?? 'tfvb'];
-if (!site) throw new Error(`unknown site ${process.argv[3]}, known: ${Object.keys(SITES).join(', ')}`);
+const site = siteById(process.argv[3] ?? 'tfvb');
 const BASE = site.base;
-const MENUS = site.menus;
+const get = async (url: string) => {
+  const res = await fetch(url, { headers: { 'User-Agent': 'kicker-elo-scraper' } });
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  return res.text();
+};
+
+/** menu paths (relative to BASE) of the home page whose page links competitions */
+async function findLeagueMenus(): Promise<string[]> {
+  const home = await get(BASE);
+  const origin = new URL(BASE).origin;
+  const basePath = new URL(BASE).pathname.replace(/\/$/, '');
+  const paths = new Set<string>();
+  for (const m of home.matchAll(/href="([^"]*view=sportsmanager[^"]*)"/g)) {
+    const url = new URL(m[1].replace(/&amp;/g, '&'), BASE);
+    if (url.origin !== origin || !url.pathname.startsWith(basePath + '/')) continue;
+    paths.add(url.pathname.slice(basePath.length + 1));
+  }
+  const menus: string[] = [];
+  for (const path of [...paths].sort()) {
+    if (/turnier|rangliste|termin|spielersuche|spielorte|vereine|statistik|schiedsrichter|hall-of-fame|mannschaften|anmeldung/i.test(path)) continue;
+    const html = await get(`${BASE}/${path}`).catch(() => '');
+    // some menus show a competition only as team list; keep those that show its games
+    // (a few competitions, a new season may have none yet)
+    const ids = [...new Set([...html.matchAll(/veranstaltungid=(\d+)/g)].map(m => m[1]))].slice(0, 5);
+    for (const id of ids) {
+      const page = await get(`${BASE}/${path}?task=veranstaltung&veranstaltungid=${id}`).catch(() => '');
+      if (page.includes('begegnung_spielplan')) { menus.push(path); break; }
+    }
+    await new Promise(r => setTimeout(r, 200));
+  }
+  console.log(`League menus: ${menus.join(', ') || 'none'}`);
+  return menus;
+}
+
+const MENUS = site.leagueMenus ?? await findLeagueMenus();
+if (!MENUS.length) { console.log('no league menus'); process.exit(0); }
 const existing = existsSync(target) ? readFileSync(target, 'utf8').split('\n') : [];
 const known = new Set(existing.map(l => l.trim()).filter(l => l && !l.startsWith('#')));
 const knownIds = new Set([...known].map(u => u.match(/veranstaltungid=(\d+)/)?.[1]).filter(Boolean));
 
-const firstPage = load(await (await fetch(`${BASE}/${MENUS[0]}`)).text());
-const seasons = collectElements(root(firstPage), e => e.name === 'option' && e.parent?.type === 'tag' && attr(e.parent as any, 'name') === 'filter_saison_id')
-  .map(o => ({ id: attr(o, 'value'), label: firstPage(o).text().trim() }));
-console.log(`Seasons: ${seasons.map(s => s.label).join(', ')}`);
-
 const added: string[] = [];
+const addIds = (menu: string, label: string, html: string) => {
+  for (const id of new Set([...html.matchAll(/veranstaltungid=(\d+)/g)].map(m => m[1]))) {
+    if (knownIds.has(id)) continue;
+    knownIds.add(id);
+    added.push(`# ${menu} ${label}`, `${BASE}/${menu}?task=veranstaltung&veranstaltungid=${id}`);
+    console.log(`new: ${menu} ${label} -> ${id}`);
+  }
+};
+
 for (const menu of MENUS) {
+  let page: string;
+  try {
+    page = await get(`${BASE}/${menu}`);
+  } catch {
+    continue; // menu does not exist (any more)
+  }
+  // each menu has its own season filter; a menu without one only shows the current season
+  const $ = load(page);
+  const seasons = collectElements(root($), e => e.name === 'option' && e.parent?.type === 'tag' && attr(e.parent as any, 'name') === 'filter_saison_id')
+    .map(o => ({ id: attr(o, 'value'), label: $(o).text().trim() }));
+  console.log(`${menu}: seasons ${seasons.map(s => s.label).join(', ') || 'none'}`);
+  if (!seasons.length) addIds(menu, 'current', page);
   for (const season of seasons) {
-    let html: string;
     try {
-      html = await post(`${BASE}/${menu}`, { filter_saison_id: season.id, task: '' });
-    } catch {
-      continue; // menu does not exist (any more)
-    }
-    const ids = new Set([...html.matchAll(/veranstaltungid=(\d+)/g)].map(m => m[1]));
-    for (const id of ids) {
-      if (knownIds.has(id)) continue;
-      knownIds.add(id);
-      const url = `${BASE}/${menu}?task=veranstaltung&veranstaltungid=${id}`;
-      added.push(`# ${menu} ${season.label}`, url);
-      console.log(`new: ${menu} ${season.label} -> ${id}`);
+      addIds(menu, season.label, await post(`${BASE}/${menu}`, { filter_saison_id: season.id, task: '' }));
+    } catch (e) {
+      console.warn(`${menu} ${season.label}: ${e}`);
     }
     await new Promise(r => setTimeout(r, 200));
   }

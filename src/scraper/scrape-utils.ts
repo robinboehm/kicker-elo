@@ -116,7 +116,13 @@ export enum TournamentSource {
   TFVB = 'tfvb',
   DTFB = 'dtfb',
   /** mtfv.de: same SportsManager pages as dtfb.de, but match rows without nested tables */
-  MTFV = 'mtfv'
+  MTFV = 'mtfv',
+  /**
+   * The other Landesverbände: SportsManager pages in one of the layouts above,
+   * recognized per page (header table "contentpaneopen", with or without
+   * "uk-table"; match rows with or without nested tables).
+   */
+  AUTO = 'auto'
 }
 
 /** Splits like QString::split (keeps empty parts). */
@@ -328,7 +334,15 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
   let rootElem: Element | null;
   let header: ReturnType<typeof parseTournamentHeader>;
 
-  if (source === TournamentSource.TFVB) {
+  if (source === TournamentSource.AUTO) {
+    const headers = collectElements(doc, e => e.name === 'table' && attr(e, 'class').split(/\s+/).includes('contentpaneopen'));
+    header = 'Didn\'t find a tournament header';
+    for (const h of headers) {
+      header = parseTournamentHeader(collectTexts(h));
+      if (typeof header !== 'string') break;
+    }
+    rootElem = getFirstElement(doc, byTag('body')) ?? null;
+  } else if (source === TournamentSource.TFVB) {
     rootElem = getFirstElement(doc, e => e.name === 'div' && attr(e, 'id') === 'right_sidebar');
     if (!rootElem) return "Didn't find root div elem";
     const nameElem = getFirstElement(rootElem, e => e.name === 'table' && attr(e, 'class') === 'contentpaneopen');
@@ -359,16 +373,18 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
 
   const matches: ScrapedMatch[] = [];
   const unrated: UnratedMatch[] = [];
-  const rows = source === TournamentSource.MTFV
-    ? mtfvMatchRows(rootElem)
-    : collectElements(rootElem, e => e.name === 'tr' && attr(e, 'class').startsWith('sectiontableentry'));
+  const nestedRows = () => collectElements(rootElem!, e => e.name === 'tr' && attr(e, 'class').startsWith('sectiontableentry'));
+  // flat: one td per side, names separated by <br> (mtfv.de); nested: one table per side (tfvb.de, dtfb.de)
+  const flat = source === TournamentSource.MTFV ||
+    (source === TournamentSource.AUTO && !nestedRows().some(r => collectElements(r, byTag('tbody')).length === 2));
+  const rows = flat ? mtfvMatchRows(rootElem) : nestedRows();
   let pos = 0;
   for (let i = rows.length - 1; i >= 0; --i) {
-    const sides = source === TournamentSource.MTFV
+    const sides = flat
       ? collectElements(rows[i], e => e.name === 'td' && !attr(e, 'id').startsWith('bildID'))
       : collectElements(rows[i], byTag('tbody'));
     if (sides.length !== 2) continue;
-    const texts = (e: Element) => source === TournamentSource.MTFV
+    const texts = (e: Element) => flat
       ? collectTexts(e).map(t => t.trim()).filter(Boolean)
       : collectTexts(e);
     const names1 = texts(sides[0]);

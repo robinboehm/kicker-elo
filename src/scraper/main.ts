@@ -13,6 +13,7 @@ import { program } from 'commander';
 import { CompetitionType } from '../types/database.js';
 import { ScraperDatabase } from './database.js';
 import { Downloader } from './downloader.js';
+import { siteById, profileUrl, seasonOptions } from './sites.js';
 import {
   KICKERTOOL_API,
   matchGames,
@@ -33,11 +34,6 @@ import {
   type ScrapedCompetition
 } from './scrape-utils.js';
 
-const TOURNAMENT_OVERVIEW: Record<TournamentSource, string> = {
-  [TournamentSource.TFVB]: 'https://tfvb.de/index.php/turniere',
-  [TournamentSource.DTFB]: 'https://dtfb.de/wettbewerbe/turnierserie/turnierergebnisse',
-  [TournamentSource.MTFV]: 'https://mtfv.de/turnierergebnisse?view=sportsmanager'
-};
 
 /** Reads sources/player-merges.tsv: "old id<TAB>kept id", # comments. */
 export function readMergeFile(path: string): Map<number, number> {
@@ -246,8 +242,8 @@ async function main() {
     .description('Scrapes foosball league games and tournaments from TFVB/DTFB and computes ELO')
     .argument('<sqlite>', 'path to SQLite database')
     .option('-l, --league-sources <paths...>', 'files with league overview URLs, one per line')
-    .option('-t, --tournament-seasons <ids...>', 'tournament season ids (sportsmanager_filter_saison_id) to scrape')
-    .option('-s, --tournament-source <source>', 'tfvb or dtfb', 'tfvb')
+    .option('-t, --tournament-seasons <ids...>', 'tournament season ids (sportsmanager_filter_saison_id) to scrape; "latest" = the two newest, "all" = every season of the site')
+    .option('-s, --tournament-source <site>', 'SportsManager site, see src/scraper/sites.ts (tfvb, dtfb, mtfv, hamburg, nrw, …)', 'tfvb')
     .option('--kleague <k>', 'k-factor for 2-set league games (1-set games count half)', '18')
     .option('--ktournament <k>', 'k-factor for tournament games (mini-challengers count half)', '24')
     .option('--delay <ms>', 'pause between HTTP requests', '500')
@@ -256,7 +252,7 @@ async function main() {
     .option('-r, --recompute', 'force recomputation of ELO')
     .option('--kickertool <path>', 'file with Kickertool result page slugs (live.kickertool3.de/<slug>), one per line: draws of tournament games')
     .option('--kickertool-recheck-days <days>', 'read Kickertool tournaments of the last N days again while not all games are matched', '60')
-    .option('--licenses <url>', 'read DTFB license numbers from player profile pages, URL with {id}, e.g. https://tfvb.de/index.php/landesliga?task=spieler_details&id={id}')
+    .option('--licenses [url]', 'read DTFB license numbers from player profile pages, URL with {id} (default: a profile URL of the site), e.g. https://tfvb.de/index.php/landesliga?task=spieler_details&id={id}')
     .option('--licenses-recheck-days <days>', 'look again for players without license after N days', '30')
     .option('--licenses-max <n>', 'profile pages to read per run at most', '3000')
     .option('--merges <path>', 'file with duplicate profiles of one person (old id, kept id), applied before scraping')
@@ -268,8 +264,8 @@ async function main() {
   const kLeague = parseFloat(opts.kleague);
   const kTournament = parseFloat(opts.ktournament);
   if (Number.isNaN(kLeague) || Number.isNaN(kTournament)) throw new Error('invalid k-factor');
-  const source = String(opts.tournamentSource).toLowerCase() as TournamentSource;
-  if (!Object.values(TournamentSource).includes(source)) throw new Error('tournament source must be tfvb or dtfb');
+  const site = siteById(String(opts.tournamentSource));
+  const source: TournamentSource = site.layout;
 
   console.log(`kLeague = ${kLeague}, kTournament = ${kTournament}`);
   const db = new ScraperDatabase(sqlitePath, kLeague, kTournament);
@@ -336,8 +332,20 @@ async function main() {
     }
 
     // ---- tournaments (only when seasons are given, like the C++ version)
-    for (const season of opts.tournamentSeasons ?? []) {
-      const overviewUrl = TOURNAMENT_OVERVIEW[source];
+    const overviewUrl = site.tournaments;
+    let seasons: string[] = opts.tournamentSeasons ?? [];
+    if (seasons.includes('all') || seasons.includes('latest')) {
+      try {
+        const all = seasonOptions((await downloader.download(overviewUrl)).html());
+        seasons = seasons.includes('all') ? all : all.slice(0, 2);
+        console.log(`Tournament seasons of ${site.id}: ${seasons.join(' ')}`);
+      } catch (e) {
+        failures++;
+        console.error(`Tournament seasons of ${site.id} failed: ${e}`);
+        seasons = [];
+      }
+    }
+    for (const season of seasons) {
       let pages: string[];
       try {
         pages = scrapeTournamentOverview(
@@ -380,7 +388,7 @@ async function main() {
     }
 
     if (opts.licenses) {
-      const r = await syncLicenses(db, downloader, String(opts.licenses),
+      const r = await syncLicenses(db, downloader, opts.licenses === true ? profileUrl(site) : String(opts.licenses),
         parseInt(opts.licensesRecheckDays, 10) || 30, parseInt(opts.licensesMax, 10) || 3000);
       failures += r.failures;
     }
