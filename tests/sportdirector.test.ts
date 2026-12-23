@@ -39,3 +39,13 @@ test('Sport-Director helpers', () => {
   assert.equal(parseLicenseSearch(`<ul>${hit('Wolfrum, Andreas', '00-2582')}</ul>`, 'Wolfrum, Andreas'), '00-2582');
   assert.equal(parseLicenseSearch(`<ul>${hit('Müller, Thomas', '00-1')}${hit('Müller, Thomas', '00-2')}</ul>`, 'Müller, Thomas'), null, 'two people of that name');
 });
+
+test('Sport-Director match report: older layout (until about 2020)', () => {
+  const r = parseReport(`<h1>Landesliga Nord <small> Spieltag1 vom 21.01.2012</small></h1>
+    <div><h2>Kurbelgemeinde Würzburg 2</h2></div><div><h2> gegen </h2></div><div><h2>Kurbelgemeinde Würzburg 1</h2></div>
+    <table><tr><td>H1</td><td class="">Summa, Armin</td></tr><tr><td>G1</td><td>Schnarr, Stefan</td></tr></table>
+    <table id="einzel16"><tbody><tr><td width="">Summa, A.</td><td>:</td><td width="">Schnarr, S.</td><td>1:1</td></tr></tbody></table>`)!;
+  assert.equal(r.home, 'Kurbelgemeinde Würzburg 2');
+  assert.equal(r.away, 'Kurbelgemeinde Würzburg 1');
+  assert.deepEqual(r.games, [{ position: 1, double: false, score1: 1, score2: 1, home: ['Summa, Armin'], away: ['Schnarr, Stefan'] }]);
+});

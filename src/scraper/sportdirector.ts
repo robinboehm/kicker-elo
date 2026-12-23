@@ -53,8 +53,11 @@ export function parseReport(html: string): SdReport | null {
   const h1 = $('h1').first();
   const league = text($, h1.clone().children('small').remove().end());
   const dm = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(text($, h1.find('small')));
-  const home = text($, $('.tafel-name.heim').first());
-  const away = text($, $('.tafel-name.gast').first());
+  // newer reports: score board ("tafel"); older ones (until about 2020): "<h2>Heim</h2> <h2> gegen </h2> <h2>Gast</h2>"
+  const teams = $('h2').toArray().map(h => text($, h));
+  const vs = teams.indexOf('gegen');
+  const home = text($, $('.tafel-name.heim').first()) || (vs > 0 ? teams[vs - 1] : '');
+  const away = text($, $('.tafel-name.gast').first()) || (vs > 0 ? teams[vs + 1] ?? '' : '');
   if (!dm || !home || !away) return null;
   const date = { day: Number(dm[1]), month: Number(dm[2]), year: Number(dm[3]) };
   const warnings: string[] = [];
@@ -77,7 +80,8 @@ export function parseReport(html: string): SdReport | null {
 
   const games: SdGame[] = [];
   let position = 0;
-  $('table[id^="block"]').each((_, table) => {
+  // newer: id="block1doppel"/"block1einzel"; older: id="doppel13"/"einzel16"
+  $('table[id^="block"], table[id^="doppel"], table[id^="einzel"]').each((_, table) => {
     const double = /doppel/i.test($(table).attr('id') ?? '');
     const rows = $(table).find('tbody tr').toArray();
     for (let i = 0; i < rows.length; i += double ? 2 : 1) {
