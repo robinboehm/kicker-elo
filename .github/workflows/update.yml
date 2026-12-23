@@ -4,7 +4,7 @@
 #
 # The SQLite databases are too big to commit on every run, so they live as
 # assets of a GitHub release "database" (see .github/scripts/data.sh): in the
-# private repository robinboehm/kicker-elo-data once the secret DATA_TOKEN is
+# private repository robinboehm/kicker-elo-data once the secret DATA_TOKEN_KICKER_ELO is
 # set (a token with write access to that repository), otherwise in this public
 # repository. Each run downloads Berlin's database (db-tfvb.sqlite.gz),
 # scrapes, and uploads the new version (the previous one is kept as
@@ -63,7 +63,7 @@ jobs:
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
-      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN_KICKER_ELO }}
     steps:
       - uses: actions/checkout@v4
 

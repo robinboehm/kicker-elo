@@ -42,7 +42,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     env:
       GH_TOKEN: ${{ github.token }}
-      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN_KICKER_ELO }}
     steps:
       # always the newest code: the nightly run starts long before it gets here
       - uses: actions/checkout@v4

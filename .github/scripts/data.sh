@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Where the databases live: the release "database" of the private repository
-# DATA_REPO (default robinboehm/kicker-elo-data) once the secret DATA_TOKEN is
+# DATA_REPO (default robinboehm/kicker-elo-data) once the secret
+# DATA_TOKEN_KICKER_ELO is set (the workflows pass it in as DATA_TOKEN),
 # set, otherwise the release of this public repository.
 #
 #   data.sh get <asset> [dir]   download one asset (exit 1 if there is none)
