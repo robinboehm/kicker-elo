@@ -1,29 +1,9 @@
 ---
-import { CURRENT_WRAPPED_YEAR, wrappedData } from '../../../../database/wrapped';
+import WrappedRedirect, { wrappedRedirectPaths } from '../../../../views/WrappedRedirect.astro';
+import { DEFAULT_REGION } from '../../../../regions';
 
-// /players/<id>/wrapped -> /players/<id>/wrapped/<current year>/
-// GitHub Pages has no server redirects, so this is a static meta refresh.
 export function getStaticPaths() {
-  return wrappedData('./db-tfvb.sqlite')
-    .activePlayers(CURRENT_WRAPPED_YEAR)
-    .map((id) => ({ params: { id: String(id) } }));
+  return wrappedRedirectPaths(DEFAULT_REGION);
 }
-
-const { id } = Astro.params;
-const target = `/players/${id}/wrapped/${CURRENT_WRAPPED_YEAR}/`;
-const canonical = new URL(target, Astro.site).toString();
 ---
-
-<!doctype html>
-<html lang="de">
-  <head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="refresh" content={`0; url=${target}`} />
-    <link rel="canonical" href={canonical} />
-    <meta name="robots" content="noindex" />
-    <title>Kicker Wrapped {CURRENT_WRAPPED_YEAR}</title>
-  </head>
-  <body>
-    <p><a href={target}>Weiter zum Kicker Wrapped {CURRENT_WRAPPED_YEAR}</a></p>
-  </body>
-</html>
+<WrappedRedirect {...Astro.props} />

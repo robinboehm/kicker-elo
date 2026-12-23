@@ -71,7 +71,7 @@ export interface EloDay {
 }
 
 export interface Improved {
-  /** Best ELO gains of the year in Berlin */
+  /** Best ELO gains of the year in the rating */
   top: (PersonRef & { gain: number })[];
   /** The player's place among the qualified players, null if not qualified */
   rank: number | null;
@@ -133,7 +133,7 @@ export interface BmBestWin {
   opponentElo: number;
 }
 
-/** The Berlin championship ("Berliner Meisterschaften <year>") of the wrapped year. */
+/** The championship of the rating in the wrapped year ("Berliner Meisterschaften <year>"). */
 export interface BmSummary {
   title: string;
   /** ISO dates with games */
@@ -148,8 +148,12 @@ export interface BmSummary {
   bestWin: BmBestWin | null;
 }
 
-/** Competition names of the Berlin championship: "Berliner Meisterschaften 2026: Herren Doppel" */
-export const BM_NAME = /^Berliner Meisterschaft(?:en)?\s+(\d{4})\s*:\s*(.+)$/;
+/**
+ * Competition names of the championship of a rating: group 1 is the event
+ * ("Berliner Meisterschaften 2026"), group 2 the discipline ("Herren Doppel").
+ * Berlin: "Berliner Meisterschaften 2026: Herren Doppel".
+ */
+export const BM_NAME = /^(Berliner Meisterschaft(?:en)?\s+\d{4})\s*:\s*(.+)$/;
 
 export interface Wrapped {
   player: { id: number; firstName: string; lastName: string };
@@ -247,7 +251,11 @@ export class WrappedData {
   /** "cid:position:player" -> combined ELO before the game, Berlin championship only (best win) */
   private ratingAt = new Map<string, number>();
 
-  constructor(dbPath: string, wrappedYears: number[] = WRAPPED_YEARS) {
+  private championship: RegExp | null;
+
+  /** championship: competition names of the championship (see BM_NAME), null if there is none */
+  constructor(dbPath: string, wrappedYears: number[] = WRAPPED_YEARS, championship: RegExp | null = BM_NAME) {
+    this.championship = championship;
     const db = new Database(dbPath, { readonly: true });
     try {
       for (const p of db.prepare('SELECT id, firstName, lastName FROM players').all() as any[]) {
@@ -344,7 +352,7 @@ export class WrappedData {
         };
         for (const r of stmt.all(y) as Row[]) {
           add(r);
-          if (r.rating != null && r.name && BM_NAME.test(r.name)) this.ratingAt.set(`${r.cid}:${r.position}:${r.pid}`, r.rating);
+          if (r.rating != null && r.name && this.championship?.test(r.name)) this.ratingAt.set(`${r.cid}:${r.position}:${r.pid}`, r.rating);
         }
         for (const u of (unratedStmt?.all(y) ?? []) as any[]) {
           // unknown players (id 0) get a pseudo id per name
@@ -604,11 +612,13 @@ export class WrappedData {
   /** The player's Berlin championship of the year, or null. */
   bm(playerId: number, year: number): BmSummary | null {
     const rows = (this.years.get(year)?.get(playerId) ?? []).filter((r) => {
-      const m = r.name ? BM_NAME.exec(r.name) : null;
-      return !!m && Number(m[1]) === year;
+      const m = r.name && this.championship ? this.championship.exec(r.name) : null;
+      // a year in the event name must be the wrapped year ("Berliner Meisterschaften 2026")
+      const named = m?.[1].match(/\b(\d{4})\b/);
+      return !!m && r.year === year && (!named || Number(named[1]) === year);
     });
     if (rows.length === 0) return null;
-    const title = BM_NAME.exec(rows[0].name!)![0].split(':')[0].trim();
+    const title = this.championship!.exec(rows[0].name!)![1].trim();
 
     const disciplines = new Map<number, BmDiscipline & { partners: Map<number, number> }>();
     let wins = 0, losses = 0;
@@ -619,7 +629,7 @@ export class WrappedData {
       if (!d) {
         const standings = this.places.get(r.cid);
         disciplines.set(r.cid, (d = {
-          name: BM_NAME.exec(r.name!)![2].trim(),
+          name: this.championship!.exec(r.name!)![2].trim(),
           date: m.date,
           place: standings?.get(playerId) ?? null,
           of: standings ? Math.max(...standings.values()) : null,
@@ -697,8 +707,8 @@ export class WrappedData {
 const cache = new Map<string, WrappedData>();
 
 /** One shared instance per database file and build. */
-export function wrappedData(dbPath = './db-tfvb.sqlite'): WrappedData {
+export function wrappedData(dbPath = './db-tfvb.sqlite', championship: RegExp | null = BM_NAME): WrappedData {
   let d = cache.get(dbPath);
-  if (!d) cache.set(dbPath, (d = new WrappedData(dbPath)));
+  if (!d) cache.set(dbPath, (d = new WrappedData(dbPath, WRAPPED_YEARS, championship)));
   return d;
 }

@@ -106,10 +106,16 @@ export interface ScrapedCompetition {
   warnings: string[];
 }
 
+/** "Last, First" -> [last, first]; the last name may hold a comma itself ("Von der Heyde, geb. Butke, Tobias"). */
+export function splitName(name: string): [string, string] | null {
+  const cut = name.lastIndexOf(', ');
+  return cut > 0 ? [name.slice(0, cut), name.slice(cut + 2)] : null;
+}
+
 /** "Last, First" -> "First Last" */
 export function displayName(tfvbName: string): string {
-  const parts = split(tfvbName.trim(), ', ');
-  return parts.length === 2 ? `${parts[1]} ${parts[0]}` : tfvbName.trim();
+  const parts = splitName(tfvbName.trim());
+  return parts ? `${parts[1]} ${parts[0]}` : tfvbName.trim();
 }
 
 export enum TournamentSource {
@@ -249,8 +255,8 @@ export function scrapeLeagueGame($: CheerioAPI): ScrapedCompetition | null {
     for (const link of links) {
       const id = lastIdParam(attr(link, 'href'));
       if (id <= 0) ok = false;
-      const lastFirst = split(getFirstText(link), ', ');
-      if (lastFirst.length === 2) rowPlayers.push({ id, lastName: lastFirst[0], firstName: lastFirst[1] });
+      const lastFirst = splitName(getFirstText(link));
+      if (lastFirst) rowPlayers.push({ id, lastName: lastFirst[0], firstName: lastFirst[1] });
       else ok = false;
     }
     if (!ok) return void warnings.push(`row ${pos}: player information invalid`);
@@ -366,8 +372,8 @@ export function scrapeTournament($: CheerioAPI, source: TournamentSource): Scrap
     const id = lastIdParam(attr(link, 'href'));
     const name = getFirstText(link);
     nameToId.set(name, id);
-    const parts = split(name, ', ');
-    if (parts.length !== 2) warnings.push(`invalid player name "${name}"`);
+    const parts = splitName(name);
+    if (!parts) warnings.push(`invalid player name "${name}"`);
     else players.push({ id, lastName: parts[0], firstName: parts[1] });
   }
 

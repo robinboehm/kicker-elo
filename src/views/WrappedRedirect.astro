@@ -1,0 +1,31 @@
+---
+import { CURRENT_WRAPPED_YEAR, wrappedData } from '../database/wrapped';
+import type { Region } from '../regions';
+
+// <base>/players/<id>/wrapped -> <base>/players/<id>/wrapped/<current year>/
+// GitHub Pages has no server redirects, so this is a static meta refresh.
+export function wrappedRedirectPaths(region: Region, params: Record<string, string> = {}) {
+  return wrappedData(region.db, region.championship?.pattern ?? null)
+    .activePlayers(CURRENT_WRAPPED_YEAR)
+    .map((id) => ({ params: { ...params, id: String(id) }, props: { region } }));
+}
+
+const { region } = Astro.props as { region: Region };
+const { id } = Astro.params;
+const target = `${region.base}/players/${id}/wrapped/${CURRENT_WRAPPED_YEAR}/`;
+const canonical = new URL(target, Astro.site).toString();
+---
+
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+    <link rel="canonical" href={canonical} />
+    <meta name="robots" content={region.hidden ? "noindex, nofollow" : "noindex"} />
+    <title>Kicker Wrapped {CURRENT_WRAPPED_YEAR}</title>
+  </head>
+  <body>
+    <p><a href={target}>Weiter zum Kicker Wrapped {CURRENT_WRAPPED_YEAR}</a></p>
+  </body>
+</html>

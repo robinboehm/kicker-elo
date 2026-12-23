@@ -1,0 +1,9 @@
+---
+import WrappedPage, { wrappedPaths } from '../../../../../views/WrappedPage.astro';
+import { otherRegions } from '../../../../../regions';
+
+export function getStaticPaths() {
+  return otherRegions().filter((r) => r.wrapped).flatMap((region) => wrappedPaths(region, { region: region.id }));
+}
+---
+<WrappedPage {...Astro.props} />

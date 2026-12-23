@@ -159,7 +159,7 @@ const winRate = totalMatches > 0 ? (wins / totalMatches * 100) : 0;
 const rank = combinedRanks(region.db).get(player.id);
 const nf = (n: number) => n.toLocaleString('de-DE');
 
-const hasWrapped = !!region.wrapped && wrappedData(region.db).isActive(player.id, CURRENT_WRAPPED_YEAR);
+const hasWrapped = !!region.wrapped && wrappedData(region.db, region.championship?.pattern ?? null).isActive(player.id, CURRENT_WRAPPED_YEAR);
 
 // Ältere Turniere lädt die Seite bei Bedarf aus /players/<id>/history.json
 const totalTournaments = db2Count;
@@ -441,39 +441,39 @@ const totalTournaments = db2Count;
                     const lost = isPlayerTeam1 ? match.score1 < match.score2 : match.score2 < match.score1;
                     
                     // Partner und Gegner für Doppel bestimmen
-                    let partnerInfo = { name: '', id: null as number | null };
-                    let opponentInfo: { name: string; id: number | null }[] = [];
+                    let partnerInfo: { name: string; id: number | null; elo?: number | null } = { name: '', id: null };
+                    let opponentInfo: { name: string; id: number | null; elo?: number | null }[] = [];
                     
                     if (match.type === 1) {
                       // Einzel
                       if (isPlayerTeam1) {
-                        opponentInfo = [{ name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2 }];
+                        opponentInfo = [{ name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2, elo: match.p2_elo }];
                       } else {
-                        opponentInfo = [{ name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1 }];
+                        opponentInfo = [{ name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1, elo: match.p1_elo }];
                       }
                     } else {
                       // Doppel
                       if (isPlayerTeam1) {
                         // Spieler ist in Team 1
                         if (match.p1 === player.id) {
-                          partnerInfo = { name: `${match.p11_firstName} ${match.p11_lastName}`, id: match.p11 };
+                          partnerInfo = { name: `${match.p11_firstName} ${match.p11_lastName}`, id: match.p11, elo: match.p11_elo };
                         } else {
-                          partnerInfo = { name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1 };
+                          partnerInfo = { name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1, elo: match.p1_elo };
                         }
                         opponentInfo = [
-                          { name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2 },
-                          { name: `${match.p22_firstName} ${match.p22_lastName}`, id: match.p22 }
+                          { name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2, elo: match.p2_elo },
+                          { name: `${match.p22_firstName} ${match.p22_lastName}`, id: match.p22, elo: match.p22_elo }
                         ];
                       } else {
                         // Spieler ist in Team 2
                         if (match.p2 === player.id) {
-                          partnerInfo = { name: `${match.p22_firstName} ${match.p22_lastName}`, id: match.p22 };
+                          partnerInfo = { name: `${match.p22_firstName} ${match.p22_lastName}`, id: match.p22, elo: match.p22_elo };
                         } else {
-                          partnerInfo = { name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2 };
+                          partnerInfo = { name: `${match.p2_firstName} ${match.p2_lastName}`, id: match.p2, elo: match.p2_elo };
                         }
                         opponentInfo = [
-                          { name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1 },
-                          { name: `${match.p11_firstName} ${match.p11_lastName}`, id: match.p11 }
+                          { name: `${match.p1_firstName} ${match.p1_lastName}`, id: match.p1, elo: match.p1_elo },
+                          { name: `${match.p11_firstName} ${match.p11_lastName}`, id: match.p11, elo: match.p11_elo }
                         ];
                       }
                     }
@@ -498,6 +498,7 @@ const totalTournaments = db2Count;
                                   ) : (
                                     <span class="text-gray-900 font-medium" title={`ohne Spielerprofil auf ${region.source}`}>{opponent.name}</span>
                                   )}
+                                  {opponent.elo != null && <span class="text-xs text-gray-500 ml-1 whitespace-nowrap" title="ELO (Kombi) vor dem Spiel">({Math.round(opponent.elo)})</span>}
                                   {idx < opponentInfo.length - 1 && <span class="text-gray-500 mx-1">/</span>}
                                 </span>
                               ))}
@@ -738,14 +739,14 @@ const totalTournaments = db2Count;
                     <th class="hidden sm:table-cell px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Typ</th>
                   </tr></thead>
                   <tbody class="bg-white divide-y divide-gray-200">`;
-          for (const [type, own, opp, partner, opponents, rating, change, unrated] of matches) {
+          for (const [type, own, opp, partner, opponents, rating, change, unrated, elos] of matches) {
             const won = own > opp, lost = own < opp;
             html += `
                     <tr class="${won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}">
                       <td class="px-2 py-2 sm:px-4 sm:py-3 text-sm text-gray-900">
                         ${type === 2 && partner != null ? `<div class="text-xs text-blue-600 mb-1">Partner: ${link(names, partner, 'hover:underline font-medium')}</div>` : ''}
                         <div class="flex flex-wrap gap-1"><span class="text-gray-600">vs.</span>
-                          ${opponents.map(o => link(names, o, 'text-gray-900 hover:text-blue-600 hover:underline font-medium')).join('<span class="text-gray-500 mx-1">/</span>')}
+                          ${opponents.map((o, i) => `<span>${link(names, o, 'text-gray-900 hover:text-blue-600 hover:underline font-medium')}${elos && elos[i] != null ? `<span class="text-xs text-gray-500 ml-1 whitespace-nowrap" title="ELO (Kombi) vor dem Spiel">(${Number(elos[i])})</span>` : ''}</span>`).join('<span class="text-gray-500 mx-1">/</span>')}
                         </div>
                       </td>
                       <td class="px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap">

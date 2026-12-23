@@ -79,8 +79,6 @@ jobs:
 
       - name: Build site
         run: npm run build
-        env:
-          PUBLIC_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
 
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -50,31 +50,25 @@ db.close();
     </div>
 
     <!-- Players Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="players-grid">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6" id="players-grid">
       {playersWithRatings.map((player, index) => (
-        <div class="bg-white shadow rounded-lg p-4 sm:p-6 player-card" data-name={`${player.firstName} ${player.lastName}`.toLowerCase()}>
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-medium text-gray-900">
+        <div class="bg-white shadow rounded-lg px-3 py-2 sm:p-6 player-card" data-name={`${player.firstName} ${player.lastName}`.toLowerCase()}>
+          <div class="flex items-center justify-between gap-2 sm:mb-4">
+            <h3 class="min-w-0 truncate text-base sm:text-lg font-medium text-gray-900">
               <a href={`${base}/players/${player.id}/`} class="hover:text-blue-600">
                 {player.firstName} {player.lastName}
               </a>
             </h3>
-            <span class="text-sm text-gray-500">#{index + 1}</span>
+            <span class="text-xs sm:text-sm text-gray-500">#{index + 1}</span>
           </div>
-          
-          <div class="space-y-2">
-            <div class="flex justify-between">
-              <span class="text-sm text-gray-600">Combined:</span>
-              <span class="font-semibold">{Math.round(player.rating.combined)}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-sm text-gray-600">Einzel:</span>
-              <span class="font-semibold">{Math.round(player.rating.single)}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-sm text-gray-600">Doppel:</span>
-              <span class="font-semibold">{Math.round(player.rating.double)}</span>
-            </div>
+
+          <div class="grid grid-cols-3 gap-2 text-sm sm:block sm:space-y-2">
+            {[['Kombi', player.rating.combined], ['Einzel', player.rating.single], ['Doppel', player.rating.double]].map(([label, v]) => (
+              <div class="sm:flex sm:justify-between">
+                <span class="text-xs sm:text-sm text-gray-600">{label}<span class="hidden sm:inline">:</span></span>
+                <span class="ml-1 sm:ml-0 font-semibold">{Math.round(v as number)}</span>
+              </div>
+            ))}
           </div>
         </div>
       ))}

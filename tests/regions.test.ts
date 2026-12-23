@@ -4,6 +4,7 @@ import { load } from 'cheerio';
 import { parseLicense, scrapeLeagueGame, scrapeTournament, TournamentSource } from '../src/scraper/scrape-utils.ts';
 import { compactTournament, idLicense, licenseId } from '../src/scraper/national.ts';
 import { seasonOptions } from '../src/scraper/sites.ts';
+import { regionById } from '../src/regions.ts';
 
 const link = (id: number, name: string) =>
   `<a href="https://mtfv.de/ligabetrieb/aktuelle-saison?task=spieler_details&id=${id}">${name}</a>`;
@@ -101,4 +102,15 @@ test('Kickertool export: only games with licensed players, draws as 0.5', () => 
   assert.deepEqual(c!.games, [[['02-1'], ['02-2'], 0], [['02-1', '02-2'], ['12-3', '12-4'], 0.5]]);
   assert.equal(c!.names['02-1'], 'F02-1 L');
   assert.equal(c!.names['player-x'], undefined);
+});
+
+test('championship names of the ratings', () => {
+  const ev = (id: string, name: string) => regionById(id)!.championship!.pattern.exec(name)?.slice(1, 3) ?? null;
+  assert.deepEqual(ev('berlin', 'Berliner Meisterschaften 2026: Herren Doppel'), ['Berliner Meisterschaften 2026', 'Herren Doppel']);
+  assert.deepEqual(ev('mtfv', 'MTFV Landesmeisterschaft: Landesmeisterschaft Herren Einzel'), ['MTFV Landesmeisterschaft', 'Herren Einzel']);
+  assert.deepEqual(ev('saarland', 'Saarlandmeisterschaft: Herreneinzel'), ['Saarlandmeisterschaft', 'Herreneinzel']);
+  assert.deepEqual(ev('hessen', 'Landesmeisterschaft Tfvh 2026: Herren Doppel'), ['Landesmeisterschaft Tfvh 2026', 'Herren Doppel']);
+  assert.deepEqual(ev('bremen', 'Landesmeisterschaft 2026: Damen Einzel'), ['Landesmeisterschaft 2026', 'Damen Einzel']);
+  assert.equal(ev('saarland', 'Saarlandmeisterschaft Hansberg: Mixed'), null, 'other table makes are not the championship');
+  assert.equal(ev('niedersachsen', 'Oldenburger Stadtmeisterschaft: Offenes Doppel'), null);
 });

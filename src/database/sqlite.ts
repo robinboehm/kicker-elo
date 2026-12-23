@@ -257,7 +257,9 @@ export class KickerEloDatabase {
         p2.firstName as p2_firstName, p2.lastName as p2_lastName,
         p11.firstName as p11_firstName, p11.lastName as p11_lastName,
         p22.firstName as p22_firstName, p22.lastName as p22_lastName,
-        pm.id as played_match_id
+        pm.id as played_match_id,
+        ${['p1', 'p2', 'p11', 'p22'].map((c) => `(SELECT ec.rating FROM played_matches x JOIN elo_combined ec ON ec.played_match_id = x.id
+          WHERE x.match_id = m.id AND x.player_id = m.${c} LIMIT 1) as ${c}_elo`).join(',\n        ')}
       FROM played_matches pm
       JOIN matches m ON m.id = pm.match_id
       JOIN competitions c ON m.competition_id = c.id

@@ -6,9 +6,6 @@ import { TELEGRAM_BOT, TELEGRAM_BOT_URL } from '../telegram';
 const db = new KickerEloDatabase('./db-tfvb.sqlite');
 const stats = db.getStatsSince(0); // wie Startseite und Rangliste: nur Spieler:innen mit gewertetem Spiel
 db.close();
-
-// Kontaktadresse für Löschanfragen; vor dem Release eintragen.
-const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
 ---
 
 <Layout title="Info – Kicker ELO">
@@ -26,16 +23,14 @@ const CONTACT_EMAIL = import.meta.env.PUBLIC_CONTACT_EMAIL ?? '';
         erhoben, verarbeitet oder gespeichert.
       </p>
       <p class="text-gray-700">
-        Der Betreiber der Seite hat keine Verbindung zum DTFB, TFVB oder einem anderen Verband. Es handelt sich
-        nicht um offizielle Ranglisten der Verbände, sondern um eine unabhängige Analyse der öffentlich
-        einsehbaren Spielergebnisse.
+        Betreiber der Seite ist der TFVB, siehe <a class="text-blue-600" href="/impressum/">Impressum</a>. Die
+        ELO-Werte sind keine offiziellen Ranglisten des DTFB oder der Landesverbände, sondern eine Auswertung der
+        öffentlich einsehbaren Spielergebnisse.
       </p>
-      {CONTACT_EMAIL && (
-        <p class="text-gray-700">
-          Wer mit der Nennung seines Namens nicht einverstanden ist, schreibt einfach eine Mail an
-          <a class="text-blue-600" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Der Name wird dann entfernt.
-        </p>
-      )}
+      <p class="text-gray-700">
+        Wer mit der Nennung seines Namens nicht einverstanden ist, meldet sich über die Kontaktdaten im
+        <a class="text-blue-600" href="/impressum/">Impressum</a>. Der Name wird dann entfernt.
+      </p>
     </section>
 
     <section class="space-y-3">

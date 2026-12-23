@@ -149,22 +149,22 @@ const initialRanking = withRanks(
       <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200">
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
           <h2 class="text-lg font-medium text-gray-900">Rangliste</h2>
-          <div class="flex items-center gap-2 sm:gap-4">
-            <select id="active" aria-label="Aktiv" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
+          <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-4">
+            <select id="active" aria-label="Aktiv" class="flex-1 sm:flex-none border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
               <option value="1" selected>Aktiv: 1 Jahr</option>
               <option value="2">Aktiv: 2 Jahre</option>
               <option value="3">Aktiv: 3 Jahre</option>
               <option value="alle">Alle</option>
             </select>
             {region.national && (
-              <select id="lv" aria-label="Landesverband" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm max-w-[10rem]">
+              <select id="lv" aria-label="Landesverband" class="flex-1 sm:flex-none min-w-0 border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm max-w-[10rem]">
                 <option value="">Alle Landesverbände</option>
                 {lvs.map((l) => <option value={l.lv}>{l.name}</option>)}
               </select>
             )}
-            <input id="search" type="search" placeholder="Spieler suchen…" class="flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 sm:py-1 text-base sm:text-sm" />
+            <input id="search" type="search" placeholder="Spieler suchen…" class="order-first basis-full sm:order-none sm:basis-auto flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 sm:py-1 text-base sm:text-sm" />
             <label for="sortBy" class="hidden sm:inline text-sm font-medium text-gray-700">Sortieren nach:</label>
-            <select id="sortBy" aria-label="Sortieren nach" class="border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
+            <select id="sortBy" aria-label="Sortieren nach" class="flex-1 sm:flex-none border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
               <option value="combined">Kombi-ELO</option>
               <option value="single">Einzel-ELO</option>
               <option value="double">Doppel-ELO</option>
