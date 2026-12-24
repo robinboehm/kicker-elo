@@ -273,7 +273,7 @@ const totalTournaments = db2Count;
         <details open class="pvp-card group bg-white shadow rounded-lg p-4 sm:p-6">
           <summary class="text-lg font-medium text-gray-900 flex items-center cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span class="mr-2">💰</span>
-            Punktelieferanten
+            Punktelieferant:innen
             <span class="ml-auto text-gray-400 text-sm group-open:rotate-180 transition-transform">▼</span>
           </summary>
           <div class="space-y-2 mt-4">
@@ -297,7 +297,7 @@ const totalTournaments = db2Count;
         <details open class="pvp-card group bg-white shadow rounded-lg p-4 sm:p-6">
           <summary class="text-lg font-medium text-gray-900 flex items-center cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span class="mr-2">😰</span>
-            Angstgegner
+            Angstgegner:innen
             <span class="ml-auto text-gray-400 text-sm group-open:rotate-180 transition-transform">▼</span>
           </summary>
           <div class="space-y-2 mt-4">
@@ -345,7 +345,7 @@ const totalTournaments = db2Count;
         <details open class="pvp-card group bg-white shadow rounded-lg p-4 sm:p-6">
           <summary class="text-lg font-medium text-gray-900 flex items-center cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span class="mr-2">😱</span>
-            Angstpartner
+            Angstpartner:innen
             <span class="ml-auto text-gray-400 text-sm group-open:rotate-180 transition-transform">▼</span>
           </summary>
           <div class="space-y-2 mt-4">
@@ -421,7 +421,7 @@ const totalTournaments = db2Count;
                 <thead class="bg-gray-50">
                   <tr>
                     <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      <span class="sm:hidden">Spiel</span><span class="hidden sm:inline">Gegner/Partner</span>
+                      <span class="sm:hidden">Spiel</span><span class="hidden sm:inline">Gegner:innen / Partner:in</span>
                     </th>
                     <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Ergebnis
@@ -484,7 +484,7 @@ const totalTournaments = db2Count;
                           <div>
                             {match.type === 2 && partnerInfo.name && (
                               <div class="text-xs text-blue-600 mb-1">
-                                Partner: {partnerInfo.id ? <a href={`${base}/players/${partnerInfo.id}/`} class="hover:underline font-medium">{partnerInfo.name}</a> : <span class="font-medium" title={`ohne Spielerprofil auf ${region.source}`}>{partnerInfo.name}</span>}
+                                mit {partnerInfo.id ? <a href={`${base}/players/${partnerInfo.id}/`} class="hover:underline font-medium">{partnerInfo.name}</a> : <span class="font-medium" title={`ohne Spielerprofil auf ${region.source}`}>{partnerInfo.name}</span>}
                               </div>
                             )}
                             <div class="flex flex-wrap gap-1">
@@ -529,7 +529,7 @@ const totalTournaments = db2Count;
                               </div>
                             </div>
                           ) : match.unrated ? (
-                            <div class="text-xs text-gray-500" title={`Gegner oder Partner ohne Spielerprofil auf ${region.source}: zählt nicht für die ELO`}>ohne Wertung</div>
+                            <div class="text-xs text-gray-500" title={`Gegner:in oder Partner:in ohne Profil auf ${region.source}: zählt nicht für die ELO`}>ohne Wertung</div>
                           ) : (
                             <div class="text-gray-400">-</div>
                           )}
@@ -570,7 +570,7 @@ const totalTournaments = db2Count;
         href={`${base}/players/`} 
         class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
       >
-        ← Zurück zur Spielerübersicht
+        ← Zurück zu allen Spieler:innen
       </a>
     </div>
   </div>
@@ -733,7 +733,7 @@ const totalTournaments = db2Count;
               <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200">
                   <thead class="bg-gray-50"><tr>
-                    <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><span class="sm:hidden">Spiel</span><span class="hidden sm:inline">Gegner/Partner</span></th>
+                    <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><span class="sm:hidden">Spiel</span><span class="hidden sm:inline">Gegner:innen / Partner:in</span></th>
                     <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ergebnis</th>
                     <th class="px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ELO</th>
                     <th class="hidden sm:table-cell px-2 py-2 sm:px-4 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Typ</th>
@@ -744,7 +744,7 @@ const totalTournaments = db2Count;
             html += `
                     <tr class="${won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}">
                       <td class="px-2 py-2 sm:px-4 sm:py-3 text-sm text-gray-900">
-                        ${type === 2 && partner != null ? `<div class="text-xs text-blue-600 mb-1">Partner: ${link(names, partner, 'hover:underline font-medium')}</div>` : ''}
+                        ${type === 2 && partner != null ? `<div class="text-xs text-blue-600 mb-1">mit ${link(names, partner, 'hover:underline font-medium')}</div>` : ''}
                         <div class="flex flex-wrap gap-1"><span class="text-gray-600">vs.</span>
                           ${opponents.map((o, i) => `<span>${link(names, o, 'text-gray-900 hover:text-blue-600 hover:underline font-medium')}${elos && elos[i] != null ? `<span class="text-xs text-gray-500 ml-1 whitespace-nowrap" title="ELO (Kombi) vor dem Spiel">(${Number(elos[i])})</span>` : ''}</span>`).join('<span class="text-gray-500 mx-1">/</span>')}
                         </div>
@@ -755,7 +755,7 @@ const totalTournaments = db2Count;
                         </span>
                       </td>
                       <td class="px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap text-sm">
-                        ${rating != null ? `<div class="font-medium text-gray-900">${rating}</div><div class="text-xs ${tone(change)}">${signed(change)}</div>` : unrated ? `<div class="text-xs text-gray-500" title="Gegner oder Partner ohne Spielerprofil auf ${esc(source)}: zählt nicht für die ELO">ohne Wertung</div>` : '<div class="text-gray-400">-</div>'}
+                        ${rating != null ? `<div class="font-medium text-gray-900">${rating}</div><div class="text-xs ${tone(change)}">${signed(change)}</div>` : unrated ? `<div class="text-xs text-gray-500" title="Gegner:in oder Partner:in ohne Profil auf ${esc(source)}: zählt nicht für die ELO">ohne Wertung</div>` : '<div class="text-gray-400">-</div>'}
                       </td>
                       <td class="hidden sm:table-cell px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap text-sm text-gray-500">${type === 1 ? 'Einzel' : 'Doppel'}</td>
                     </tr>`;

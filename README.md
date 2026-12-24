@@ -87,7 +87,7 @@ Live unter **https://elo.tfcb.de** (GitHub Pages, Repository `robinboehm/kicker-
 |---|---|
 | `/api/ranking.json` | alle aktiven Spieler nach Kombi-ELO: Rang, ELO (Kombi/Einzel/Doppel), Spiele |
 | `/api/players/<id>.json` | ELO, Statistik, letzte 10 Wettbewerbe, alle Gegner und Partner mit Bilanz und ELO-Saldo |
-| `/players/<id>/history.json` | komplette Match-Historie (kompakt) |
+| `/berlin/players/<id>/history.json` | komplette Match-Historie (kompakt; die alte Adresse `/players/<id>/history.json` gibt es weiter) |
 | `/players.json` | Index `[id, name, elo, spiele]` für die Namenssuche |
 | `/changes.json` | Änderungen des letzten nächtlichen Laufs (für Telegram-Benachrichtigungen) |
 

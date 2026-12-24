@@ -224,7 +224,7 @@ const eloDelta = tm && tm.eloEnd != null && s.eloEnd != null ? s.eloEnd - tm.elo
               <p class="card-t"><span class="emo">💎</span> Dein stärkster Sieg</p>
               <p class="card-name">{bm.bestWin.match.opponents.map((o, i) => <>{i > 0 && ' & '}{o.id > 0 ? <a href={players(o.id)}>{o.name}</a> : o.name}</>)}</p>
               <p class="card-c">{bm.bestWin.match.competition.replace(/^.*?:\s*/, '')}{bm.bestWin.match.partner && <> · mit {bm.bestWin.match.partner.id > 0 ? <a href={players(bm.bestWin.match.partner.id)}>{bm.bestWin.match.partner.name}</a> : bm.bestWin.match.partner.name}</>}</p>
-              <p class="card-p">Gegner{bm.bestWin.match.double ? ' im Schnitt' : ''} mit {elo(bm.bestWin.opponentElo)} ELO</p>
+              <p class="card-p">{bm.bestWin.match.double ? 'Gegner:innen im Schnitt' : 'Gegner:in'} mit {elo(bm.bestWin.opponentElo)} ELO</p>
             </div>
           )}
         </section>

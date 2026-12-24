@@ -23,14 +23,14 @@ const playersWithRatings = players.map(player => {
 db.close();
 ---
 
-<Layout title={`Alle Spieler - Kicker ELO${base ? ` ${region.name}` : ""}`} region={region}>
+<Layout title={`Alle Spieler:innen - Kicker ELO${base ? ` ${region.name}` : ""}`} region={region}>
   <div class="space-y-4 sm:space-y-6">
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
-        👥 Alle Spieler
+        👥 Alle Spieler:innen
       </h1>
       <p class="text-gray-600">
-        Übersicht aller {players.length} registrierten Spieler
+        Übersicht aller {players.length} registrierten Spieler:innen
       </p>
     </div>
 
@@ -38,7 +38,7 @@ db.close();
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <div class="mb-4">
         <label for="search" class="block text-sm font-medium text-gray-700 mb-2">
-          Spieler suchen
+          Name suchen
         </label>
         <input
           type="text"

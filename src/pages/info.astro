@@ -19,7 +19,7 @@ db.close();
         Pokal und B-Pokal, Relegation, Regionalliga-Qualifikation sowie die TFVB-Ranglistenturniere.
       </p>
       <p class="text-gray-700">
-        Mit Ausnahme der Namen und Spielergebnisse der einzelnen Spieler werden keine personenbezogenen Daten
+        Mit Ausnahme der Namen und Spielergebnisse der einzelnen Spieler:innen werden keine personenbezogenen Daten
         erhoben, verarbeitet oder gespeichert.
       </p>
       <p class="text-gray-700">
@@ -36,18 +36,18 @@ db.close();
     <section class="space-y-3">
       <h2 class="text-xl font-semibold text-gray-900">So wird gerechnet</h2>
       <ul class="list-disc pl-6 text-gray-700 space-y-1">
-        <li>Jeder Spieler startet mit 1000 Punkten, getrennt für Einzel, Doppel und kombiniert (Kombi).</li>
-        <li>Erwartete Siegchance: 1 / (1 + 10<sup>(Gegner − eigene Wertung) / 400</sup>). Im Doppel zählt der Mittelwert beider Partner.</li>
+        <li>Alle Spieler:innen starten mit 1000 Punkten, getrennt für Einzel, Doppel und kombiniert (Kombi).</li>
+        <li>Erwartete Siegchance: 1 / (1 + 10<sup>(Wertung der Gegenseite − eigene Wertung) / 400</sup>). Im Doppel zählt der Mittelwert beider Partner:innen.</li>
         <li>Änderung = k × (Ergebnis − Erwartung), Ergebnis 1 = Sieg, 0,5 = Unentschieden, 0 = Niederlage.</li>
         <li>k = 18 für Ligaspiele über zwei Sätze, k = 24 für Turnierspiele.</li>
         <li>Halber k-Faktor für Ligaspiele mit nur einem Satz (bis 5 oder 6 Tore) und für Mini-Challenger.</li>
-        <li>Spiele werden chronologisch nach Spieltag gewertet; alle Spieler eines Spiels werden mit den Werten von vor dem Spiel verglichen.</li>
+        <li>Spiele werden chronologisch nach Spieltag gewertet; alle Spieler:innen eines Spiels werden mit den Werten von vor dem Spiel verglichen.</li>
       </ul>
       <p class="text-gray-700">
         <strong>Zählt das Doppel in der Kombi-ELO mehr als das Einzel?</strong> Nein. Die Kombi-ELO ist kein
         Mittelwert aus Einzel- und Doppel-ELO, sondern ein eigener Wert, der sich nach jedem Spiel ändert –
-        Einzel wie Doppel, mit demselben k-Faktor. Im Einzel wird die eigene Kombi-ELO mit der des Gegners
-        verglichen, im Doppel der Mittelwert beider Partner mit dem der Gegner. Wer mehr Doppel spielt, dessen
+        Einzel wie Doppel, mit demselben k-Faktor. Im Einzel wird die eigene Kombi-ELO mit der der Gegenseite
+        verglichen, im Doppel der Mittelwert beider Partner:innen mit dem der Gegenseite. Wer mehr Doppel spielt, dessen
         Kombi-ELO wird einfach öfter von Doppeln bewegt (insgesamt halten sich Einzel und Doppel etwa die
         Waage). Deshalb kann die Kombi-ELO auch höher oder niedriger als Einzel- und Doppel-ELO liegen.
       </p>
@@ -101,7 +101,7 @@ db.close();
       <h2 class="text-xl font-semibold text-gray-900">Kicker Wrapped</h2>
       <p class="text-gray-700">
         Wer im Jahr mindestens ein Spiel hatte, bekommt einen persönlichen Jahresrückblick als Story zum
-        Durchtippen: erste Spiele, Lieblingspartner:innen, Angstgegner, der Vergleich mit ganz Berlin und eine
+        Durchtippen: erste Spiele, Lieblingspartner:innen, Angstgegner:innen, der Vergleich mit ganz Berlin und eine
         Zeitmaschine zehn Jahre zurück. Der Link steht auf der Spielerseite, z. B.
         <code>/players/&lt;id&gt;/wrapped/2026</code>. Die Zahlen aktualisieren sich mit jedem nächtlichen Update.
         „Most Improved“ und der ELO-Zuwachs im Berlin-Vergleich zählen nur Spieler:innen mit mindestens 20
@@ -118,9 +118,9 @@ db.close();
         Der Telegram-Bot des 1. TFC Berlin,
         <a class="text-blue-600 hover:underline" href={TELEGRAM_BOT_URL} target="_blank" rel="noopener">@{TELEGRAM_BOT}</a>,
         beantwortet Fragen zu ELO-Werten, Rangliste und Direktvergleichen.
-        Wer möchte, kann einem Spieler folgen („ELO folgen &lt;Name&gt;“) und bekommt nach dem nächtlichen
-        Update eine Privatnachricht, wenn sich dessen Werte ändern. Dafür wird nur die Telegram-Nutzer-ID mit
-        der Spieler-ID gespeichert; „ELO abmelden“ löscht den Eintrag sofort.
+        Wer möchte, kann Spieler:innen folgen („ELO folgen &lt;Name&gt;“) und bekommt nach dem nächtlichen
+        Update eine Privatnachricht, wenn sich deren Werte ändern. Dafür wird nur die Telegram-Nutzer-ID mit
+        der ID der gefolgten Person gespeichert; „ELO abmelden“ löscht den Eintrag sofort.
       </p>
       <p class="text-gray-700">
         Am schnellsten geht das über den Button <strong>„🔔 Per Telegram folgen“</strong> oben auf jeder Spielerseite:
