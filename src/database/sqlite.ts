@@ -452,6 +452,11 @@ export class KickerEloDatabase {
     return (this.db.prepare('SELECT MIN(year) AS y FROM competitions WHERE year > 0').get() as { y: number | null }).y ?? new Date().getFullYear();
   }
 
+  /** Day of the last competition with rated games (unix seconds), 0 if none. */
+  lastPlayed(): number {
+    return (this.db.prepare('SELECT MAX(c.unixTimestamp) AS t FROM competitions c WHERE EXISTS (SELECT 1 FROM matches m WHERE m.competition_id = c.id)').get() as { t: number | null }).t ?? 0;
+  }
+
   /** DTFB license of a player, if known (Deutschland-ELO: every player; Landesverbände: once read). */
   getLicense(playerId: number): string | null {
     const t = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'player_licenses'").get();

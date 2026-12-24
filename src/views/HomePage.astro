@@ -1,0 +1,189 @@
+---
+// Start page (/): all public ratings on a map of Germany, a list for small screens and
+// screen readers, the Germany-wide rating and a name search over every rating.
+import Layout from '../layouts/Layout.astro';
+import { KickerEloDatabase } from '../database/sqlite';
+import { activeSince } from '../database/ranks';
+import { REGIONS, builtRegions } from '../regions';
+import map from '../data/germany-map.json';
+
+const built = new Set(builtRegions().filter((r) => !r.hidden));
+const since = activeSince(1);
+
+const summary = (dbPath: string, top = 0) => {
+  const db = new KickerEloDatabase(dbPath);
+  const stats = db.getStatsSince(since);
+  const last = db.lastPlayed();
+  const best = top
+    ? db.getRanking('combined').filter((e) => e.matchCount > 0 && (e.lastPlayed ?? 0) >= since).slice(0, top)
+    : [];
+  db.close();
+  return { active: stats.players, matches: stats.matches, last, best };
+};
+
+const fmtDate = (t: number) => (t ? new Date(t * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : '–');
+
+const verbaende = REGIONS.filter((r) => r.states?.length).map((r) => ({
+  region: r,
+  live: built.has(r),
+  ...(built.has(r) ? summary(r.db) : { active: 0, matches: 0, last: 0, best: [] }),
+}));
+const germany = REGIONS.find((r) => r.national && built.has(r));
+const de = germany ? summary(germany.db, 5) : null;
+
+// state -> its Verband, in the order the paths are drawn (small states last, on top)
+const owner = new Map(verbaende.flatMap((v) => v.region.states!.map((s) => [s, v] as const)));
+const paths = Object.entries(map.states as Record<string, string>).map(([state, d]) => ({ state, d, v: owner.get(state) }));
+const n = (x: number) => x.toLocaleString('de');
+---
+
+<Layout title="Kicker ELO – Tischfußball-Ranglisten für Deutschland">
+  <!-- Until 12/2026 the root was Berlin's ranking: links with its filters (?aktiv=, ?lv=) still lead there -->
+  <script is:inline>if (/[?&](aktiv|lv)=/.test(location.search)) location.replace('/berlin/' + location.search + location.hash);</script>
+  <div class="space-y-4 sm:space-y-6">
+    <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+      <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">🏓 Kicker ELO</h1>
+      <p class="text-gray-600 mb-4">
+        ELO-Ranglisten für Tischfußball: berechnet aus den Liga- und Turnierergebnissen der
+        Landesverbände und den Turnieren des DTFB-Kalenders.
+      </p>
+      <div class="relative">
+        <input id="home-search" type="search" autocomplete="off" placeholder="Name suchen…" aria-label="Name suchen, in allen Wertungen"
+          class="w-full rounded-md border border-gray-300 px-3 py-2 text-base focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" />
+        <ul id="home-results" class="hidden absolute z-20 mt-1 w-full max-h-96 overflow-auto rounded-md border border-gray-200 bg-white shadow-lg text-sm"></ul>
+      </div>
+      <p id="home-continue" class="hidden mt-3 text-sm"><a class="text-blue-700 font-medium hover:underline" href="#"></a></p>
+    </div>
+
+    <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
+      <!-- map -->
+      <div class="min-w-0 bg-white shadow rounded-lg p-3 sm:p-6 order-2 lg:order-1">
+        <svg viewBox={`0 0 ${map.width} ${map.height}`} class="w-full max-w-md mx-auto h-auto" role="img" aria-label="Karte der Landesverbände">
+          {paths.map(({ d, v }) =>
+            v?.live ? (
+              <a href={`${v.region.base}/`} data-region={v.region.id} class="map-region">
+                <title>{`${v.region.name} (${v.region.verband}): ${n(v.active)} aktive Spieler:innen`}</title>
+                <path d={d} fill={v.region.color} stroke="#fff" stroke-width="1.5" stroke-linejoin="round" />
+              </a>
+            ) : (
+              <path d={d} fill="#e5e7eb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round">
+                <title>{`${v?.region.name ?? ''}: noch keine Daten`}</title>
+              </path>
+            ),
+          )}
+        </svg>
+        <p class="mt-2 text-center text-xs text-gray-500">Grau: noch keine Daten. Kartengrundlage: Natural Earth.</p>
+      </div>
+
+      <div class="min-w-0 space-y-4 sm:space-y-6 order-1 lg:order-2">
+        {germany && de && (
+          <a href={`${germany.base}/`} class="block bg-white shadow rounded-lg p-4 sm:p-6 no-underline hover:ring-2 hover:ring-blue-500">
+            <div class="flex items-baseline justify-between gap-2">
+              <h2 class="text-xl font-bold text-gray-900">🇩🇪 Deutschland</h2>
+              <span class="text-sm text-blue-700 font-medium whitespace-nowrap">Zur Rangliste →</span>
+            </div>
+            <p class="text-sm text-gray-600 mt-1">{n(de.active)} aktive Spieler:innen aus allen Landesverbänden und dem DTFB-Kalender</p>
+            <ol class="mt-3 space-y-1 text-sm">
+              {de.best.map((e, i) => (
+                <li class="flex justify-between gap-2">
+                  <span class="truncate"><span class="text-gray-400 w-5 inline-block">{i + 1}.</span>{e.player.firstName} {e.player.lastName}</span>
+                  <span class="font-mono text-gray-700">{Math.round(e.rating)}</span>
+                </li>
+              ))}
+            </ol>
+          </a>
+        )}
+
+        <div class="bg-white shadow rounded-lg">
+          <h2 class="px-4 pt-4 sm:px-6 text-lg font-semibold text-gray-900">Landesverbände</h2>
+          <ul class="divide-y divide-gray-100 mt-2">
+            {verbaende.map((v) => (
+              <li data-region={v.region.id} class="list-region">
+                {v.live ? (
+                  <a href={`${v.region.base}/`} class="flex items-center gap-3 px-4 sm:px-6 py-2.5 no-underline hover:bg-gray-50">
+                    <span class="h-3 w-3 shrink-0 rounded-sm" style={`background:${v.region.color}`}></span>
+                    <span class="min-w-0 flex-1">
+                      <span class="block font-medium text-gray-900 truncate">{v.region.name} <span class="text-gray-400 font-normal text-sm">{v.region.verband}</span></span>
+                      {v.region.area && <span class="block text-xs text-gray-500 truncate">{v.region.area}</span>}
+                    </span>
+                    <span class="text-right text-xs text-gray-600 whitespace-nowrap">
+                      <span class="block">{n(v.active)} aktiv</span>
+                      <span class="block text-gray-400" title="Letzter Spieltag">{fmtDate(v.last)}</span>
+                    </span>
+                  </a>
+                ) : (
+                  <div class="flex items-center gap-3 px-4 sm:px-6 py-2.5 text-gray-400">
+                    <span class="h-3 w-3 shrink-0 rounded-sm bg-gray-200"></span>
+                    <span class="flex-1">{v.region.name} <span class="text-sm">{v.region.verband}</span></span>
+                    <span class="text-xs">noch keine Daten</span>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p class="px-4 sm:px-6 py-3 text-xs text-gray-500">Aktiv: mindestens ein gewertetes Spiel in den letzten 12 Monaten.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    .map-region path { transition: opacity 0.15s; }
+    .map-region:hover path, .map-region.hl path { opacity: 0.75; }
+    .list-region.hl a { background: rgb(249 250 251); }
+  </style>
+
+  <script>
+    // map <-> list highlighting
+    const regions = document.querySelectorAll<HTMLElement | SVGElement>('[data-region]');
+    for (const el of regions) {
+      const id = el.dataset.region;
+      const same = () => document.querySelectorAll(`[data-region="${id}"]`);
+      el.addEventListener('mouseenter', () => same().forEach((o) => o.classList.add('hl')));
+      el.addEventListener('mouseleave', () => same().forEach((o) => o.classList.remove('hl')));
+    }
+
+    // "Weiter zu …": the rating last visited (stored by the layout), no automatic redirect
+    try {
+      const last = localStorage.getItem('kickerEloRegion');
+      const link = !last ? null : document.querySelector<HTMLAnchorElement>(`.list-region[data-region="${last}"] a`);
+      const name = link?.querySelector('.font-medium')?.firstChild?.textContent?.trim();
+      if (link && name) {
+        const p = document.getElementById('home-continue')!;
+        const a = p.querySelector('a')!;
+        a.href = link.getAttribute('href')!;
+        a.textContent = `Weiter zu ${name} →`;
+        p.classList.remove('hidden');
+      }
+    } catch {}
+
+    // name search over all ratings: /search.json is loaded on first use
+    type Index = { r: { base: string; name: string }[]; p: [string, [number, number, number][]][] };
+    const input = document.getElementById('home-search') as HTMLInputElement;
+    const list = document.getElementById('home-results')!;
+    let index: Promise<Index> | null = null;
+    const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    let names: string[] = [];
+    const load = () => (index ??= fetch('/search.json').then((r) => r.json()).then((ix: Index) => { names = ix.p.map((p) => norm(p[0])); return ix; }));
+    input.addEventListener('focus', load, { once: true });
+    input.addEventListener('input', async () => {
+      const q = norm(input.value.trim());
+      if (q.length < 2) { list.classList.add('hidden'); return; }
+      const ix = await load();
+      const words = q.split(/\s+/);
+      const hits: number[] = [];
+      for (let i = 0; i < names.length && hits.length < 30; i++) if (words.every((w) => names[i].includes(w))) hits.push(i);
+      list.innerHTML = hits.length
+        ? hits.map((i) => {
+            const [name, entries] = ix.p[i];
+            const links = entries.map(([ri, id, elo]) =>
+              `<a class="inline-block mr-2 mb-1 rounded bg-gray-100 px-2 py-0.5 text-gray-700 hover:bg-blue-100 no-underline" href="${ix.r[ri].base}/players/${id}/">${esc(ix.r[ri].name)} <span class="font-mono text-gray-500">${elo}</span></a>`).join('');
+            return `<li class="px-3 py-2"><div class="font-medium text-gray-900">${esc(name)}</div><div class="mt-1">${links}</div></li>`;
+          }).join('')
+        : '<li class="px-3 py-2 text-gray-500">Kein Treffer</li>';
+      list.classList.remove('hidden');
+    });
+    document.addEventListener('click', (e) => { if (!list.contains(e.target as Node) && e.target !== input) list.classList.add('hidden'); });
+  </script>
+</Layout>

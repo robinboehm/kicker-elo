@@ -1,17 +1,17 @@
 ---
-import { DEFAULT_REGION, builtRegions, type Region } from '../regions';
+import { builtRegions, type Region } from '../regions';
 
 export interface Props {
   title: string;
   description?: string;
-  /** the rating ("Wertung") the page belongs to; default Berlin */
+  /** the rating ("Wertung") the page belongs to; none on the start page */
   region?: Region;
 }
 
-const { title, description = "Kicker ELO Rating System - Track and analyze foosball/table football ratings", region = DEFAULT_REGION } = Astro.props;
-const base = region.base;
-// Switcher: all public ratings, plus the current one while it is hidden. Only shown with a choice.
-const tabs = builtRegions().filter((r) => !r.hidden || r === region);
+const { title, description = "ELO-Ranglisten für Tischfußball in Deutschland, berechnet aus Liga- und Turnierergebnissen", region } = Astro.props;
+const base = region?.base;
+// Switcher: all public ratings, plus the current one while it is hidden. Not on the start page (it has the map).
+const tabs = region ? builtRegions().filter((r) => !r.hidden || r === region) : [];
 
 ---
 
@@ -23,7 +23,8 @@ const tabs = builtRegions().filter((r) => !r.hidden || r === region);
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
-    {region.hidden && <meta name="robots" content="noindex, nofollow" />}
+    {region?.hidden && <meta name="robots" content="noindex, nofollow" />}
+    {region && !region.hidden && <script is:inline define:vars={{ id: region.id }}>try { localStorage.setItem('kickerEloRegion', id); } catch {}</script>}
   </head>
   <body class="h-full bg-gray-50 font-sans antialiased">
     <div class="min-h-full">
@@ -33,17 +34,17 @@ const tabs = builtRegions().filter((r) => !r.hidden || r === region);
           <div class="flex justify-between h-14 sm:h-16">
             <div class="flex">
               <div class="flex-shrink-0 flex items-center">
-                <a href={`${base}/`} class="text-base min-[400px]:text-lg sm:text-xl font-bold text-gray-900 whitespace-nowrap">
+                <a href="/" class="text-base min-[400px]:text-lg sm:text-xl font-bold text-gray-900 whitespace-nowrap">
                   <span class="hidden min-[400px]:inline">🏓 </span>Kicker ELO
                 </a>
               </div>
               <div class="ml-2 flex space-x-2 min-[400px]:ml-3 min-[400px]:space-x-3 sm:ml-6 sm:space-x-8">
-                <a href={`${base}/`} class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
+                {base !== undefined && <a href={`${base}/`} class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
                   Rangliste
-                </a>
-                <a href={`${base}/players/`} class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
+                </a>}
+                {base !== undefined && <a href={`${base}/players/`} class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
                   Spieler:innen
-                </a>
+                </a>}
                 <a href="/info/" class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center whitespace-nowrap px-1 border-b-2 font-medium text-sm transition-colors">
                   Info
                 </a>

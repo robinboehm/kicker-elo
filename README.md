@@ -1,9 +1,11 @@
-# Kicker ELO (Berlin)
+# Kicker ELO
 
-ELO-Ranglisten für Berliner Tischfußballspieler, berechnet aus den öffentlichen
-Liga- und Turnierergebnissen auf [tfvb.de](https://tfvb.de). Nachfolger von
-[wheeland.de/elo/ber](https://wheeland.de/elo/ber) (Original: [wheeland/kicker-elo](https://github.com/wheeland/kicker-elo),
+ELO-Ranglisten für Tischfußball in Deutschland, berechnet aus den öffentlichen Liga- und
+Turnierergebnissen der Landesverbände und den Turnieren des DTFB-Kalenders: https://elo.tfcb.de.
+Nachfolger von [wheeland.de/elo](https://wheeland.de/elo) (Original: [wheeland/kicker-elo](https://github.com/wheeland/kicker-elo),
 C++/Qt, liegt unverändert unter `legacy/`).
+
+**Für Mitwirkende und Agenten:** Einstieg ist [AGENTS.md](AGENTS.md), Details stehen in [docs/](docs/).
 
 - **Scraper** (Node/TypeScript, `src/scraper/`) lädt neue Spiele in eine SQLite-Datenbank und berechnet die ELO-Werte neu.
 - **Website** (Astro, statisch, `src/pages/`) wird aus dieser Datenbank gebaut.

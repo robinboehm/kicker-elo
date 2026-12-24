@@ -3,8 +3,9 @@ import { BM_NAME } from './database/wrapped';
 
 /**
  * The ratings ("Wertungen") the site shows, each from its own database with
- * the same schema. Berlin is the default and keeps the root URLs (/players/<id>/),
- * the others live under their base path (/mtfv/players/<id>/).
+ * the same schema, under its base path (/berlin/players/<id>/, /mtfv/players/<id>/).
+ * Berlin is the default: the old root URLs (/players/<id>/) forward to it.
+ * The start page (/) shows the public ones on a map (verband, states, color).
  *
  * hidden: built and reachable by URL, but linked nowhere (not in the switcher,
  * no links from public pages) and not indexed, until the Landesverband / DTFB
@@ -36,50 +37,68 @@ export interface Region {
   championship?: { pattern: RegExp; short: string; title: string };
   /** "seit …" over the ranking; default: the first year with games */
   sinceYear?: number;
+  /** start page: the Verband (short name), the states it covers (ISO 3166-2 without "DE-"), map colour */
+  verband?: string;
+  states?: string[];
+  area?: string;
+  color?: string;
 }
 
 export const REGIONS: Region[] = [
   { id: 'berlin', name: 'Berlin', base: '/berlin', db: './db-tfvb.sqlite', hidden: false, source: 'tfvb.de', wrapped: true, telegram: true, sinceYear: 2007,
+    verband: 'TFVB', states: ['BE', 'BB'], area: 'Berlin und Brandenburg', color: '#2f7d4f',
     genitive: 'Berlins', locative: 'in Berlin', adjective: 'Berliner',
     championship: { pattern: BM_NAME, short: 'BM', title: 'Berliner Meistertitel' } },
-  { id: 'mtfv', name: 'Mitteldeutschland', base: '/mtfv', db: './db-mtfv.sqlite', hidden: true, source: 'mtfv.de', wrapped: true,
+  { id: 'mtfv', name: 'Mitteldeutschland', base: '/mtfv', db: './db-mtfv.sqlite', hidden: false, source: 'mtfv.de', wrapped: true,
+    verband: 'MTFV', states: ['SN', 'ST', 'TH'], area: 'Sachsen, Sachsen-Anhalt, Thüringen', color: '#86b84a',
     genitive: 'Mitteldeutschlands', locative: 'in Mitteldeutschland',
     championship: { pattern: /^(MTFV Landesmeisterschaft(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
   // the other DTFB Landesverbände: each appears once a crawler fills its database (db-<id>.sqlite)
-  { id: 'hamburg', name: 'Hamburg', base: '/hamburg', db: './db-hamburg.sqlite', hidden: true, source: 'kickern-hamburg.de', wrapped: true,
+  { id: 'hamburg', name: 'Hamburg', base: '/hamburg', db: './db-hamburg.sqlite', hidden: false, source: 'kickern-hamburg.de', wrapped: true,
+    verband: 'TFVHH', states: ['HH'], color: '#d9433b',
     genitive: 'Hamburgs', locative: 'in Hamburg',
     championship: { pattern: /^((?:\d+\.\s*)?(?:Hamburger|Landes)meisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'nrw', name: 'Nordrhein-Westfalen', base: '/nrw', db: './db-nrw.sqlite', hidden: true, source: 'nwtfv.com', wrapped: true,
+  { id: 'nrw', name: 'Nordrhein-Westfalen', base: '/nrw', db: './db-nrw.sqlite', hidden: false, source: 'nwtfv.com', wrapped: true,
+    verband: 'NWTFV', states: ['NW'], color: '#8f9bb3',
     genitive: 'Nordrhein-Westfalens', locative: 'in Nordrhein-Westfalen',
     championship: { pattern: /^((?:\d+\.\s*)?(?:NRW[- ]|Landes|Westdeutsche\s)[Mm]eisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'niedersachsen', name: 'Niedersachsen', base: '/niedersachsen', db: './db-niedersachsen.sqlite', hidden: true, source: 'ntfv.de', wrapped: true,
+  { id: 'niedersachsen', name: 'Niedersachsen', base: '/niedersachsen', db: './db-niedersachsen.sqlite', hidden: false, source: 'ntfv.de', wrapped: true,
+    verband: 'NTFV', states: ['NI'], color: '#5f6b7a',
     genitive: 'Niedersachsens', locative: 'in Niedersachsen',
     championship: { pattern: /^((?:\d+\.\s*)?(?:Niedersachsen|Landes)meisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'saarland', name: 'Saarland', base: '/saarland', db: './db-saarland.sqlite', hidden: true, source: 'stfv.de', wrapped: true,
+  { id: 'saarland', name: 'Saarland', base: '/saarland', db: './db-saarland.sqlite', hidden: false, source: 'stfv.de', wrapped: true,
+    verband: 'STFV', states: ['SL'], color: '#3b3f46',
     genitive: 'des Saarlands', locative: 'im Saarland',
     championship: { pattern: /^(Saarlandmeisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'schleswig-holstein', name: 'Schleswig-Holstein', base: '/schleswig-holstein', db: './db-schleswig-holstein.sqlite', hidden: true, source: 'tfvsh.de', wrapped: true,
+  { id: 'schleswig-holstein', name: 'Schleswig-Holstein', base: '/schleswig-holstein', db: './db-schleswig-holstein.sqlite', hidden: false, source: 'tfvsh.de', wrapped: true,
+    verband: 'TFVSH', states: ['SH'], color: '#4f9a8f',
     genitive: 'Schleswig-Holsteins', locative: 'in Schleswig-Holstein',
     championship: { pattern: /^(Landesmeisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'bremen', name: 'Bremen', base: '/bremen', db: './db-bremen.sqlite', hidden: true, source: 'kickern-bremen.de', wrapped: true,
+  { id: 'bremen', name: 'Bremen', base: '/bremen', db: './db-bremen.sqlite', hidden: false, source: 'kickern-bremen.de', wrapped: true,
+    verband: 'BTFV', states: ['HB'], color: '#e0703c',
     genitive: 'Bremens', locative: 'in Bremen',
     championship: { pattern: /^(Landesmeisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'hessen', name: 'Hessen', base: '/hessen', db: './db-hessen.sqlite', hidden: true, source: 'tfvh.de', wrapped: true,
+  { id: 'hessen', name: 'Hessen', base: '/hessen', db: './db-hessen.sqlite', hidden: false, source: 'tfvh.de', wrapped: true,
+    verband: 'TFVH', states: ['HE'], color: '#c2416b',
     genitive: 'Hessens', locative: 'in Hessen',
     championship: { pattern: /^(Landesmeisterschaft(?:en)?(?:\s+Tfvh)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'baden-wuerttemberg', name: 'Baden-Württemberg', base: '/baden-wuerttemberg', db: './db-baden-wuerttemberg.sqlite', hidden: true, source: 'tfvbw.de', wrapped: true,
+  { id: 'baden-wuerttemberg', name: 'Baden-Württemberg', base: '/baden-wuerttemberg', db: './db-baden-wuerttemberg.sqlite', hidden: false, source: 'tfvbw.de', wrapped: true,
+    verband: 'TFVBW', states: ['BW'], color: '#e6b62e',
     genitive: 'Baden-Württembergs', locative: 'in Baden-Württemberg',
     championship: { pattern: /^(Landesmeisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'bayern', name: 'Bayern', base: '/bayern', db: './db-bayern.sqlite', hidden: true, source: 'btfv.de', wrapped: true,
+  { id: 'bayern', name: 'Bayern', base: '/bayern', db: './db-bayern.sqlite', hidden: false, source: 'btfv.de', wrapped: true,
+    verband: 'BTFV', states: ['BY'], color: '#2c5aa0',
     genitive: 'Bayerns', locative: 'in Bayern',
     championship: { pattern: /^((?:Bayerische|Landes)\s?[Mm]eisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'rheinland-pfalz', name: 'Rheinland-Pfalz', base: '/rheinland-pfalz', db: './db-rheinland-pfalz.sqlite', hidden: true, source: 'rptfv.de', wrapped: true,
+  { id: 'rheinland-pfalz', name: 'Rheinland-Pfalz', base: '/rheinland-pfalz', db: './db-rheinland-pfalz.sqlite', hidden: false, source: 'rptfv.de', wrapped: true,
+    verband: 'RPTFV', states: ['RP'], color: '#b9785a',
     genitive: 'von Rheinland-Pfalz', locative: 'in Rheinland-Pfalz',
     championship: { pattern: /^(Landesmeisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
   { id: 'mecklenburg-vorpommern', name: 'Mecklenburg-Vorpommern', base: '/mecklenburg-vorpommern', db: './db-mecklenburg-vorpommern.sqlite', hidden: true, source: 'tlvmv.de', wrapped: true,
+    verband: 'TLVMV', states: ['MV'], color: '#c9ccd1',
     genitive: 'Mecklenburg-Vorpommerns', locative: 'in Mecklenburg-Vorpommern',
     championship: { pattern: /^(Landesmeisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'de', name: 'Deutschland', base: '/de', db: './db-de.sqlite', hidden: true, source: 'Kickertool und den Landesverbänden', national: true,
+  { id: 'de', name: 'Deutschland', base: '/de', db: './db-de.sqlite', hidden: false, source: 'Kickertool und den Landesverbänden', national: true,
     genitive: 'Deutschlands', locative: 'in Deutschland' },
 ];
 
