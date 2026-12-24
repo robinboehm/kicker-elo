@@ -91,9 +91,8 @@ export const otherRegions = () => builtRegions().filter((r) => r !== DEFAULT_REG
 export const regionById = (id: string) => REGIONS.find((r) => r.id === id);
 
 /**
- * DTFB Landesverbände by the first two digits of the license number
- * ("Nationale Spielernr."). Only codes that are confirmed are named: seen on
- * the player profiles of the Landesverband's own site (Bremen shows 08 and 50).
+ * Owner of a player number by its first two digits ("Nationale Spielernr.").
+ * Only confirmed codes are named; docs/lizenznummern.md lists all, with the evidence.
  */
 export const LANDESVERBAENDE: Record<string, string> = {
   '00': 'Bayern (BTFV)',
@@ -107,5 +106,10 @@ export const LANDESVERBAENDE: Record<string, string> = {
   '11': 'Rheinland-Pfalz (RPTFV)',
   '12': 'Mitteldeutschland (MTFV)',
   '14': 'Schleswig-Holstein (TFVSH)',
+  '15': 'Mitteldeutschland (MTFV)',
+  '42': 'Komm Kickern (App)',
+  '50': 'Bremen',
 };
+/** Numbers people create themselves in the Komm Kickern app: no DTFB license */
+export const APP_PREFIXES = ['42'];
 export const lvName = (lv: string) => LANDESVERBAENDE[lv] ?? `Landesverband ${lv}`;

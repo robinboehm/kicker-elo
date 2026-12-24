@@ -12,6 +12,11 @@ C++/Qt, liegt unverändert unter `legacy/`).
   mit der gespeicherten Datenbank, ohne tfvb.de abzufragen. `update.yml` von Hand starten ist nur nötig,
   wenn neue Ergebnisse sofort geholt werden sollen oder sich der Scraper geändert hat.
 
+## Spielernummern
+
+Welche Präfixe der Spielernummern zu welchem Verband gehören (und welche noch
+unklar sind), steht in [docs/lizenznummern.md](docs/lizenznummern.md).
+
 ## Nachvollziehbarkeit der ELO-Werte
 
 Die Berechnung ist ein bitgenauer Port von `legacy/scraper/database.cpp`:

@@ -5,7 +5,7 @@ import { combinedRanks } from '../database/ranks';
 import { shapeIndices } from '../database/downsample';
 import { CURRENT_WRAPPED_YEAR, wrappedData } from '../database/wrapped';
 import { telegramFollowUrl } from '../telegram';
-import { builtRegions, regionById, REGIONS, lvName, type Region } from '../regions';
+import { APP_PREFIXES, builtRegions, regionById, REGIONS, lvName, type Region } from '../regions';
 
 const MAX_CHART_POINTS = 100;
 
@@ -173,7 +173,7 @@ const totalTournaments = db2Count;
       </h1>
       {(license || linked) && (
         <p class="text-sm text-gray-500 sm:order-last sm:basis-full">
-          {license && <span title={lvName(license.slice(0, 2))}>DTFB-Lizenz {license}</span>}
+          {license && <span title={lvName(license.slice(0, 2))}>{APP_PREFIXES.includes(license.slice(0, 2)) ? 'Komm-Kickern-Nr.' : 'DTFB-Lizenz'} {license}</span>}
           {license && linked && ' · '}
           {linked && <a href={linked.url} class="text-blue-600 hover:underline">Profil in der Wertung {linked.name}</a>}
         </p>
