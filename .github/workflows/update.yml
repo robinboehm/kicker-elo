@@ -141,7 +141,7 @@ jobs:
         run: |
           for site in ${{ inputs.lv_sites || '$LANDESVERBAENDE' }}; do
             echo "::group::$site"
-            timeout ${{ inputs.lv_seasons == 'all' && '60m' || '15m' }} \
+            timeout ${{ inputs.lv_seasons == 'all' && '60m' || '30m' }} \
               .github/scripts/scrape-landesverband.sh "$site" ${{ inputs.refresh_days || '45' }} ${{ inputs.lv_seasons || 'latest' }} ||
               echo "::warning::$site failed or timed out (exit $?)"
             echo "::endgroup::"
