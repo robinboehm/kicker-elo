@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
  *   /players/<id>/history.json  full match history (see player-history.ts)
  * Meant for bots/agents, e.g. the Telegram bot in n8n.
  */
-const SITE = 'https://elo.tfcb.de';
+const SITE = 'https://elo.tfcb.de/berlin';
 
 export function openReadonly() {
   return new Database('./db-tfvb.sqlite', { readonly: true, fileMustExist: true });

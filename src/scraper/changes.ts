@@ -96,7 +96,7 @@ export function computeChanges(oldDb: Database.Database, newDb: Database.Databas
     const newMatches = added.get(id) ?? [];
     const changed = !b || b.combined !== after.combined || b.single !== after.single || b.double !== after.double;
     if (!changed && newMatches.length === 0) continue;
-    changes.push({ id, name: names.get(id) ?? `#${id}`, url: `${SITE}/players/${id}/`, before: b, after, newMatches });
+    changes.push({ id, name: names.get(id) ?? `#${id}`, url: `${SITE}/berlin/players/${id}/`, before: b, after, newMatches });
   }
   return changes.sort((a, b) => a.id - b.id);
 }

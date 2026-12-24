@@ -1,5 +1,5 @@
 ---
-import RankingPage from '../views/RankingPage.astro';
+import MovedRedirect from '../views/MovedRedirect.astro';
 import { DEFAULT_REGION } from '../regions';
 ---
-<RankingPage region={DEFAULT_REGION} />
+<MovedRedirect target={`${DEFAULT_REGION.base}/`} title="Kicker ELO Berlin" />

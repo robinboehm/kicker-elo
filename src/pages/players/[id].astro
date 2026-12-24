@@ -1,11 +1,12 @@
 ---
-import PlayerPage from '../../views/PlayerPage.astro';
+import MovedRedirect from '../../views/MovedRedirect.astro';
 import { DEFAULT_REGION } from '../../regions';
 import { allPlayers } from '../../views/history-json';
 
+// old address of a Berlin player page (shared links, Telegram)
 export function getStaticPaths() {
-  return allPlayers(DEFAULT_REGION).map((player) => ({ params: { id: String(player.id) }, props: { player } }));
+  return allPlayers(DEFAULT_REGION).map((player) => ({ params: { id: String(player.id) } }));
 }
-const { player } = Astro.props;
+const { id } = Astro.params;
 ---
-<PlayerPage region={DEFAULT_REGION} player={player} />
+<MovedRedirect target={`${DEFAULT_REGION.base}/players/${id}/`} />

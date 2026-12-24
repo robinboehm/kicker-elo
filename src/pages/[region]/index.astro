@@ -1,9 +1,9 @@
 ---
 import RankingPage from '../../views/RankingPage.astro';
-import { otherRegions } from '../../regions';
+import { builtRegions } from '../../regions';
 
 export function getStaticPaths() {
-  return otherRegions().map((region) => ({ params: { region: region.id }, props: { region } }));
+  return builtRegions().map((region) => ({ params: { region: region.id }, props: { region } }));
 }
 const { region } = Astro.props;
 ---

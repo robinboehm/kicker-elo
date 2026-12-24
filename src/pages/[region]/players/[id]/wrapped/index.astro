@@ -1,9 +1,9 @@
 ---
 import WrappedRedirect, { wrappedRedirectPaths } from '../../../../../views/WrappedRedirect.astro';
-import { otherRegions } from '../../../../../regions';
+import { builtRegions } from '../../../../../regions';
 
 export function getStaticPaths() {
-  return otherRegions().filter((r) => r.wrapped).flatMap((region) => wrappedRedirectPaths(region, { region: region.id }));
+  return builtRegions().filter((r) => r.wrapped).flatMap((region) => wrappedRedirectPaths(region, { region: region.id }));
 }
 ---
 <WrappedRedirect {...Astro.props} />

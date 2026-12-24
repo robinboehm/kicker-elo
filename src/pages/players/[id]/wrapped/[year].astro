@@ -1,9 +1,13 @@
 ---
-import WrappedPage, { wrappedPaths } from '../../../../views/WrappedPage.astro';
+import MovedRedirect from '../../../../views/MovedRedirect.astro';
+import { WRAPPED_YEARS, wrappedData } from '../../../../database/wrapped';
 import { DEFAULT_REGION } from '../../../../regions';
 
+// old address of a shared Berlin Wrapped
 export function getStaticPaths() {
-  return wrappedPaths(DEFAULT_REGION);
+  const data = wrappedData(DEFAULT_REGION.db, DEFAULT_REGION.championship?.pattern ?? null);
+  return WRAPPED_YEARS.flatMap((year) => data.activePlayers(year).map((id) => ({ params: { id: String(id), year: String(year) } })));
 }
+const { id, year } = Astro.params;
 ---
-<WrappedPage {...Astro.props} />
+<MovedRedirect target={`${DEFAULT_REGION.base}/players/${id}/wrapped/${year}/`} title={`Kicker Wrapped ${year}`} />

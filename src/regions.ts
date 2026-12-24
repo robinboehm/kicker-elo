@@ -39,7 +39,7 @@ export interface Region {
 }
 
 export const REGIONS: Region[] = [
-  { id: 'berlin', name: 'Berlin', base: '', db: './db-tfvb.sqlite', hidden: false, source: 'tfvb.de', wrapped: true, telegram: true, sinceYear: 2007,
+  { id: 'berlin', name: 'Berlin', base: '/berlin', db: './db-tfvb.sqlite', hidden: false, source: 'tfvb.de', wrapped: true, telegram: true, sinceYear: 2007,
     genitive: 'Berlins', locative: 'in Berlin', adjective: 'Berliner',
     championship: { pattern: BM_NAME, short: 'BM', title: 'Berliner Meistertitel' } },
   { id: 'mtfv', name: 'Mitteldeutschland', base: '/mtfv', db: './db-mtfv.sqlite', hidden: true, source: 'mtfv.de', wrapped: true,

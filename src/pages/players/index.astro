@@ -1,5 +1,5 @@
 ---
-import PlayersPage from '../../views/PlayersPage.astro';
+import MovedRedirect from '../../views/MovedRedirect.astro';
 import { DEFAULT_REGION } from '../../regions';
 ---
-<PlayersPage region={DEFAULT_REGION} />
+<MovedRedirect target={`${DEFAULT_REGION.base}/players/`} title="Spieler:innen" />
