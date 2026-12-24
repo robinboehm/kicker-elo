@@ -47,6 +47,24 @@ auf die alten Adressen.
 - Die Karte (`src/data/germany-map.json`) baut `scripts/build-map.mjs` aus Natural Earth
   (gemeinfrei). Nur neu bauen, wenn sich etwas an den Grenzen ändern soll.
 
+## Kategorien: Damen, Junioren, Senioren
+
+Filter „Alle Kategorien / Damen / Junioren / Senioren“ über der Rangliste
+(URL-Parameter `?gruppe=damen`). Es gibt keine eigene ELO: gefiltert wird die normale
+Rangliste, Plätze zählen innerhalb des Filters. Kein Mindestspiel-Filter.
+
+- **Erkennung** (`src/database/categories.ts`): wer in einem **Turnier** eine Disziplin
+  der Kategorie gespielt hat. Es zählt nur der Name der Disziplin (nach dem letzten `:`),
+  nie der Veranstaltungsname, und keine Liga (Mannschaftsnamen wie „… Damen“).
+  Gemischte Disziplinen (Herren, offen, Mixed, Vorrunde, „Damen und Senioren“) zählen
+  nicht. „Juniorinnen“ zählt für Damen und Junioren.
+- **Junioren** nur, wenn das letzte Juniorenspiel höchstens zwei Jahre her ist.
+- **Über Wertungen hinweg**: über die Spielernummer gilt eine Erkennung in einer Wertung
+  auch in allen anderen und in Deutschland (Bayern hat keine Turniere).
+- **Korrekturen** von Hand in `sources/kategorien/<damen|junioren|senioren>.tsv`:
+  `<wertung>:<id>` oder Spielernummer, dann `+` oder `-`. Auch für Menschen, die nicht im
+  Filter auftauchen möchten. Spielerseiten zeigen die Kategorie nirgends an.
+
 ## Kicker Wrapped
 
 `src/database/wrapped.ts` berechnet alles für ein Jahr; `views/WrappedPage.astro` zeigt

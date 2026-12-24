@@ -47,7 +47,7 @@ Kickertool (DTFB-Kalender)─┴──►  src/scraper/national.ts  ──►  d
 | `src/pages/` | Routen (siehe docs/website.md) |
 | `src/layouts/Layout.astro` | Rahmen: Navigation, Footer, Analytics |
 | `src/telegram.ts` | Bot-Name und Links |
-| `sources/` | Eingabedateien: Liga-Übersichten je Seite, Kickertool-Orte, Namen, Zusammenführungen |
+| `sources/` | Eingabedateien: Liga-Übersichten je Seite, Kickertool-Orte, Namen, Zusammenführungen, `kategorien/` (Korrekturen für Damen/Junioren/Senioren) |
 | `tests/` | Unit-Tests (`node --test`) |
 | `baseline/db-tfvb-cpp.sqlite` | Datenbank des C++-Scrapers (09.08.2025) für den Paritätstest |
 | `legacy/` | Original-C++/Qt-Code, nur zum Nachschlagen |

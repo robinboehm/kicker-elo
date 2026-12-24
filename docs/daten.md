@@ -77,4 +77,5 @@ Vor jedem Push ins Daten-Repo prüfen, dass es privat ist
 | `kickertool.sources` | Kickertool-Orte Berlins (Slug je Zeile), nur für Unentschieden |
 | `player-names.tsv` | `id<TAB>Vorname<TAB>Nachname`: Namen, die immer gewinnen (Datenschutz, Namenswechsel) |
 | `player-merges.tsv` | `alte Id<TAB>behaltene Id  # Grund`: doppelte Profile einer Person |
+| `kategorien/<id>.tsv` | `<wertung>:<id>` oder Spielernummer, TAB, `+`/`-`, `# Grund`: Korrekturen der Kategorien Damen/Junioren/Senioren (docs/website.md) |
 | `dtfb-league.sources` | DTFB-Ligen (gehören nicht in die Berliner Wertung) |

@@ -4,6 +4,7 @@ import { KickerEloDatabase } from '../database/sqlite';
 import { TELEGRAM_BOT, TELEGRAM_BOT_URL } from '../telegram';
 import { DEFAULT_ACTIVE_YEARS, activeSince, rankOf } from '../database/ranks';
 import { lvName, type Region } from '../regions';
+import { CATEGORIES, categoryMembers } from '../database/categories';
 
 interface Props { region: Region }
 const { region } = Astro.props;
@@ -38,6 +39,10 @@ const lvs = region.national
   ? [...new Map(extendedRanking.map((e) => [lvOf(e.player.id), 0])).keys()].sort().map((lv) => ({ lv, name: lvName(lv) }))
   : [];
 if (region.national) extendedRanking.forEach((e: any) => { e.lv = lvOf(e.player.id); });
+// Damen / Junioren / Senioren (src/database/categories.ts): e.k = first letters, e.g. "ds"
+const members = categoryMembers(region);
+extendedRanking.forEach((e: any) => { const c = members.get(e.player.id); if (c) e.k = c.map((id) => id[0]).join(''); });
+const categories = CATEGORIES.filter((c) => extendedRanking.some((e: any) => e.k?.includes(c.id[0])));
 db.close();
 
 // Standard: nur wer in den letzten 12 Monaten ein gewertetes Spiel hatte (umschaltbar)
@@ -156,6 +161,12 @@ const initialRanking = withRanks(
               <option value="3">Aktiv: 3 Jahre</option>
               <option value="alle">Alle</option>
             </select>
+            {categories.length > 0 && (
+              <select id="gruppe" aria-label="Kategorie" class="flex-1 sm:flex-none border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
+                <option value="">Alle Kategorien</option>
+                {categories.map((c) => <option value={c.id}>{c.label}</option>)}
+              </select>
+            )}
             {region.national && (
               <select id="lv" aria-label="Landesverband" class="flex-1 sm:flex-none min-w-0 border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm max-w-[10rem]">
                 <option value="">Alle Landesverbände</option>
@@ -254,13 +265,17 @@ const initialRanking = withRanks(
         const fromUrl = new URLSearchParams(location.search).get('aktiv');
         if (['1', '2', '3', 'alle'].includes(fromUrl)) activeSelect.value = fromUrl;
         const lvSelect = document.getElementById('lv');
+        const groupSelect = document.getElementById('gruppe');
+        const fromUrlGroup = new URLSearchParams(location.search).get('gruppe');
+        if (groupSelect && fromUrlGroup && [...groupSelect.options].some(o => o.value === fromUrlGroup)) groupSelect.value = fromUrlGroup;
         const fromUrlLv = new URLSearchParams(location.search).get('lv');
         if (lvSelect && fromUrlLv) lvSelect.value = fromUrlLv;
         function activeData() {
           const v = activeSelect.value;
           const lv = lvSelect ? lvSelect.value : '';
           const since = v === 'alle' ? -Infinity : Date.now() / 1000 - Number(v) * 365.25 * 86400;
-          return extendedRanking.filter(e => (e.lastPlayed || 0) >= since && (!lv || e.lv === lv));
+          const group = groupSelect ? groupSelect.value : '';
+          return extendedRanking.filter(e => (e.lastPlayed || 0) >= since && (!lv || e.lv === lv) && (!group || (e.k || '').includes(group[0])));
         }
         const periodStats = JSON.parse(document.getElementById('period-stats').textContent);
         function updateNote(n) {
@@ -272,7 +287,8 @@ const initialRanking = withRanks(
           }
           const label = document.getElementById('period-label');
           if (label) label.textContent = v === 'alle' ? `seit ${firstYear}` : v === '1' ? 'letzte 12 Monate' : `letzte ${v} Jahre`;
-          activeNote.textContent = `Gezeigt: ${n.toLocaleString('de')} Spieler:innen` +
+          const group = groupSelect && groupSelect.value ? groupSelect.options[groupSelect.selectedIndex].text : '';
+          activeNote.textContent = `Gezeigt: ${n.toLocaleString('de')} ${group ? `Spieler:innen (${group})` : 'Spieler:innen'}` +
             (v === 'alle' ? ' (alle, auch nicht mehr aktive).' : ` mit gewertetem Spiel in den letzten ${v === '1' ? '12 Monaten' : v + ' Jahren'}.`);
         }
         let currentData = activeData();
@@ -405,6 +421,8 @@ const initialRanking = withRanks(
           const url = new URL(location.href);
           if (activeSelect.value === '1') url.searchParams.delete('aktiv');
           else url.searchParams.set('aktiv', activeSelect.value);
+          if (groupSelect && groupSelect.value) url.searchParams.set('gruppe', groupSelect.value);
+          else url.searchParams.delete('gruppe');
           if (lvSelect && lvSelect.value) url.searchParams.set('lv', lvSelect.value);
           else url.searchParams.delete('lv');
           history.replaceState(null, '', url);
@@ -412,6 +430,7 @@ const initialRanking = withRanks(
         }
         activeSelect.addEventListener('change', filterChanged);
         if (lvSelect) lvSelect.addEventListener('change', filterChanged);
+        if (groupSelect) groupSelect.addEventListener('change', filterChanged);
 
         // Initial render
         renderTable(currentData);

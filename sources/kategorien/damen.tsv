@@ -1,0 +1,16 @@
+# Korrekturen für den Filter "Damen" der Rangliste (src/database/categories.ts).
+#
+# Automatisch zählt, wer in einem Turnier die Disziplin "Damen …" gespielt hat
+# (in irgendeiner Wertung; über die Spielernummer gilt das auch in den anderen
+# und in Deutschland).
+# Hier ergänzen (+) oder herausnehmen (-), z. B. wer nur Liga spielt (Bayern hat
+# keine Turniere), Fehltreffer oder wer nicht im Filter auftauchen möchte.
+#
+# Spalte 1: <wertung>:<id> (id aus der Adresse /<wertung>/players/<id>/) oder die
+#           Spielernummer (02-0174), die dann in allen Wertungen gilt
+# Spalte 2: + oder -
+# Danach optional: # wer / warum
+#
+# Beispiel:
+# bayern:1234	+	# spielt nur Liga
+# 02-0174	-	# Fehltreffer
