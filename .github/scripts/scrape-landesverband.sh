@@ -25,8 +25,11 @@ else
   npx tsx src/scraper/discover-sources.ts "sources/$site-league.sources" "$site" || echo "$site: discovery failed, known leagues only"
   kickertool=()
   [ -f de-cache.sqlite ] && kickertool=(--kickertool-cache de-cache.sqlite)
+  # newly found leagues can mean thousands of games: read what fits, the next run continues
+  # (the workflow stops a site after 30 minutes, with seasons=all after 60)
+  budget=18; [ "$seasons" = all ] && budget=45
   npm run scrape -- "$db" -l "sources/$site-league.sources" -s "$site" -t "$seasons" \
-    --refresh-days "$refresh" --licenses --licenses-max 400 "${kickertool[@]}"
+    --refresh-days "$refresh" --licenses --licenses-max 400 --max-league-minutes "$budget" "${kickertool[@]}"
 fi
 rc=$?
 [ $rc -eq 0 ] || [ $rc -eq 2 ] || exit $rc

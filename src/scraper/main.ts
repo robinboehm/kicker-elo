@@ -294,6 +294,7 @@ async function main() {
     .option('--kleague <k>', 'k-factor for 2-set league games (1-set games count half)', '18')
     .option('--ktournament <k>', 'k-factor for tournament games (mini-challengers count half)', '24')
     .option('--delay <ms>', 'pause between HTTP requests', '500')
+    .option('--max-league-minutes <minutes>', 'stop reading new league games after N minutes (the rest follows in the next run)')
     .option('--refresh-days <days>', 're-scrape stored competitions of the last N days and replace changed matches', '0')
     .option('--backfill-unrated', 'also read all stored tournaments of the given seasons, but only to store games without rating and final standings (rated matches stay untouched)')
     .option('-r, --recompute', 'force recomputation of ELO')
@@ -348,7 +349,12 @@ async function main() {
     const leagueSources = readSourceFiles(opts.leagueSources ?? []);
     console.log(`Scraping ${leagueSources.length} league URLs`);
     const seenGames = new Set<number>();
+    // time budget for league games: a site with many new competitions (first scrape of
+    // newly found leagues) is read over several runs; what is left counts as new next time
+    const leagueDeadline = opts.maxLeagueMinutes ? Date.now() + Number(opts.maxLeagueMinutes) * 60_000 : Infinity;
+    let leftOver = 0;
     for (const sourceUrl of leagueSources) {
+      if (Date.now() > leagueDeadline) { leftOver++; continue; }
       let games;
       try {
         games = scrapeLeagueSeason(await downloader.download(sourceUrl));
@@ -362,6 +368,7 @@ async function main() {
       console.log(`${sourceUrl}: ${games.length} games, ${todo.length} new`);
 
       for (const game of todo) {
+        if (Date.now() > leagueDeadline) { leftOver++; break; }
         try {
           const scraped = scrapeLeagueGame(await downloader.download(absolute(game.url, sourceUrl)));
           if (!scraped) {
@@ -378,6 +385,8 @@ async function main() {
         }
       }
     }
+
+    if (leftOver) console.log(`League time budget used up: ${leftOver} league overviews not finished, the next run continues`);
 
     // ---- tournaments (only when seasons are given, like the C++ version)
     const overviewUrl = site.tournaments;
