@@ -114,9 +114,14 @@ export function seasonIds(html: string): number[] {
   return [...new Set([...html.matchAll(/\/saison\/anzeigen\/(\d+)/g)].map(m => Number(m[1])))].sort((a, b) => b - a);
 }
 
-/** "Spielernummer 00-2582" of a player search with exactly one hit of that name, else null */
-export function parseLicenseSearch(html: string, fullName: string): string | null {
+/**
+ * "Spielernummer 00-2582" of a player search with exactly one hit of that name,
+ * null without one, undefined if the page is no search result (the site limits
+ * how many searches one may make in a row).
+ */
+export function parseLicenseSearch(html: string, fullName: string): string | null | undefined {
   const $ = load(html);
+  if ($('.sd-spielersuche-profil').length === 0) return /Keine Spielernummer gefunden/.test(html) ? null : undefined;
   const hits = $('.sd-spielersuche-profil').toArray()
     .filter(li => text($, $(li).find('h3')) === fullName)
     .map(li => /\b(\d\d-\d{1,5})\b/.exec(text($, li))?.[1])
@@ -131,6 +136,7 @@ async function main() {
     .option('--refresh-days <days>', 'read stored reports of the last N days again', '45')
     .option('--licenses-max <n>', 'player searches per run at most', '400')
     .option('--licenses-recheck-days <days>', 'look again for players without license after N days', '30')
+    .option('--licenses-delay <ms>', 'pause between player searches', '3000')
     .option('--kleague <k>', 'k-factor for league games', '18')
     .option('--ktournament <k>', 'k-factor for tournament games', '24')
     .option('--delay <ms>', 'pause between HTTP requests', '500')
@@ -138,7 +144,7 @@ async function main() {
   const opts = program.opts();
   const db = new ScraperDatabase(program.args[0], parseFloat(opts.kleague), parseFloat(opts.ktournament));
   const dl = new Downloader(parseInt(opts.delay, 10));
-  let failures = 0, changed = false;
+  let failures = 0, changed = false, searchRequests = 0;
 
   // players by full name ("Last, First"); new ones get the next free id
   const ids = new Map<string, number>();
@@ -213,26 +219,40 @@ async function main() {
     const recheck = Math.floor(Date.now() / 1000) - (parseInt(opts.licensesRecheckDays, 10) || 30) * 86400;
     const todo = db.playersWithoutLicense(recheck).slice(0, parseInt(opts.licensesMax, 10) || 400);
     const names = new Map([...ids].map(([full, id]) => [id, full]));
-    let found = 0;
+    let found = 0, searched = 0;
+    const searchDl = new Downloader(parseInt(opts.licensesDelay, 10));
     for (const id of todo) {
       const full = names.get(id);
       if (!full) continue;
       const cut = full.lastIndexOf(', ');
       try {
         const url = `${SPORTDIRECTOR}/spieler/suche?nachname=${encodeURIComponent(full.slice(0, cut))}&vorname=${encodeURIComponent(full.slice(cut + 2))}`;
-        const license = parseLicenseSearch(await dl.fetchText(url), full);
+        let html = await searchDl.fetchText(url);
+        let license = parseLicenseSearch(html, full);
+        if (license === undefined) {
+          // the site pauses the search after a few dozen requests in a row
+          await new Promise(r => setTimeout(r, 60_000));
+          html = await searchDl.fetchText(url);
+          license = parseLicenseSearch(html, full);
+        }
+        if (license === undefined) {
+          console.warn(`Licenses: no search result for ${id}, stopping the searches for this run: ${load(html)('main, body').first().text().replace(/\s+/g, ' ').slice(0, 200)}`);
+          break;
+        }
         db.setLicense(id, license);
+        searched++;
         if (license) found++;
       } catch (e) { failures++; console.error(`license of ${id}: ${e}`); }
     }
-    console.log(`Licenses: ${todo.length} players searched, ${found} with license`);
+    searchRequests = searchDl.requestCount;
+    console.log(`Licenses: ${searched} of ${todo.length} players searched, ${found} with license`);
 
     if (changed) db.recompute();
     else console.log('Not recomputing, since nothing changed');
   } finally {
     db.close();
   }
-  console.log(`Done: ${dl.requestCount} requests, ${failures} failures`);
+  console.log(`Done: ${dl.requestCount + searchRequests} requests, ${failures} failures`);
   if (failures > 0) process.exitCode = 2;
 }
 

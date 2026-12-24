@@ -37,6 +37,8 @@ test('Sport-Director helpers', () => {
   assert.deepEqual(seasonIds('<a href="/sportdirector/saison/anzeigen/12">x</a><a href="/sportdirector/saison/anzeigen/25">y</a>'), [25, 12]);
   const hit = (name: string, nr: string) => `<li class="sd-spielersuche-profil"><h3>${name}</h3><p>Spielernummer <strong>${nr}</strong></p></li>`;
   assert.equal(parseLicenseSearch(`<ul>${hit('Wolfrum, Andreas', '00-2582')}</ul>`, 'Wolfrum, Andreas'), '00-2582');
+  assert.equal(parseLicenseSearch('<p>Keine Spielernummer gefunden. Bitte prüfe die Schreibweise.</p>', 'X, Y'), null);
+  assert.equal(parseLicenseSearch('<p>Zu viele Anfragen</p>', 'X, Y'), undefined, 'no search result page');
   assert.equal(parseLicenseSearch(`<ul>${hit('Müller, Thomas', '00-1')}${hit('Müller, Thomas', '00-2')}</ul>`, 'Müller, Thomas'), null, 'two people of that name');
 });
 
