@@ -6,6 +6,11 @@
  *     (players matched by the DTFB license number read from their profile pages, see --licenses),
  * counting only games in which every player has a DTFB license.
  *
+ * A Landesverband player without a license (profile page gone or without number) gets the
+ * license of the one licensed person in Germany with exactly the same full name, if there is
+ * only one such person and no one else of that name in the player's Landesverband;
+ * for a common last name only a license of the player's own Landesverband (see matchByName).
+ *
  * A Landesverband game that also appears in a Kickertool tournament (same teams within a day)
  * is counted once, from Kickertool.
  *
@@ -33,6 +38,68 @@ export const licenseId = (license: string): number => {
 };
 export const idLicense = (id: number): string =>
   `${String(Math.floor(id / 100000)).padStart(2, '0')}-${String(id % 100000).padStart(4, '0')}`;
+
+/** "Felix  Droese" / "felix droese" -> "felix droese" */
+export const nameKey = (name: string) => name.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+export interface RegionalPlayer { id: number; name: string; license?: string }
+
+/** License prefixes of the Landesverband databases (Bremen players also hold Niedersachsen numbers) */
+export const REGION_PREFIXES: Record<string, string[]> = {
+  bayern: ['00'], 'baden-wuerttemberg': ['01'], berlin: ['02'], hamburg: ['05'], hessen: ['06'], saarland: ['07'],
+  niedersachsen: ['08'], bremen: ['08', '50'], nrw: ['10'], 'rheinland-pfalz': ['11'], mtfv: ['12', '15'], 'schleswig-holstein': ['14'],
+};
+
+/** A last name borne by this many different first names counts as common (Müller, Wagner, ...) */
+export const COMMON_LAST_NAME = 6;
+
+/**
+ * Licenses for players without one, from their full name: the name must belong to exactly
+ * one license in Germany (all Landesverband players and Kickertool names), and to no other
+ * player of the same Landesverband. Returns player id -> license per region.
+ */
+export function matchByName(regions: Map<string, RegionalPlayer[]>, kickertoolNames: Map<string, string> = new Map(),
+  prefixes: Record<string, string[]> = REGION_PREFIXES) {
+  const licensesOf = new Map<string, Set<string>>();
+  // how common a last name is: different first names it is borne with anywhere
+  const firstNames = new Map<string, Set<string>>();
+  const lastName = (k: string) => k.slice(k.lastIndexOf(' ') + 1);
+  const note = (name: string) => {
+    const k = nameKey(name);
+    const i = k.lastIndexOf(' ');
+    if (i > 0) (firstNames.get(k.slice(i + 1)) ?? firstNames.set(k.slice(i + 1), new Set()).get(k.slice(i + 1))!).add(k.slice(0, i));
+  };
+  for (const players of regions.values()) for (const p of players) note(p.name);
+  for (const name of kickertoolNames.values()) note(name);
+  const add = (name: string, license: string) => {
+    const k = nameKey(name);
+    if (!k.includes(' ')) return; // a single word is no full name
+    (licensesOf.get(k) ?? licensesOf.set(k, new Set()).get(k)!).add(license);
+  };
+  for (const players of regions.values()) for (const p of players) if (p.license) add(p.name, p.license);
+  for (const [license, name] of kickertoolNames) add(name, license);
+
+  const result = new Map<string, Map<number, string>>();
+  for (const [region, players] of regions) {
+    const inRegion = new Map<string, number>();
+    for (const p of players) inRegion.set(nameKey(p.name), (inRegion.get(nameKey(p.name)) ?? 0) + 1);
+    const used = new Set(players.flatMap(p => (p.license ? [p.license] : [])));
+    const found = new Map<number, string>();
+    for (const p of players) {
+      if (p.license) continue;
+      const k = nameKey(p.name);
+      const ls = licensesOf.get(k);
+      if (!ls || ls.size !== 1 || inRegion.get(k) !== 1) continue;
+      const [license] = ls;
+      if (used.has(license)) continue; // the license holder is another player of this region
+      const common = (firstNames.get(lastName(k))?.size ?? 0) >= COMMON_LAST_NAME;
+      if (common && !(prefixes[region] ?? []).includes(license.slice(0, 2))) continue;
+      found.set(p.id, license);
+    }
+    result.set(region, found);
+  }
+  return result;
+}
 
 /** yyyymmdd in Berlin */
 const berlinDay = (iso: string) => {
@@ -167,6 +234,22 @@ async function main() {
   const ktGames = games.length;
 
   // ---- Landesverbände
+  // players without license: by full name (see matchByName)
+  const regionalPlayers = new Map<string, RegionalPlayer[]>();
+  for (const spec of opts.region as string[]) {
+    const [regionSpec, path] = spec.split('=');
+    const [region] = regionSpec.split(':');
+    if (!existsSync(path)) continue;
+    const db = new Database(path, { readonly: true });
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'player_licenses'").get()) {
+      regionalPlayers.set(region, (db.prepare(`SELECT p.id, p.firstName, p.lastName, l.license FROM players p
+          LEFT JOIN player_licenses l ON l.player_id = p.id`).all() as any[])
+        .map(r => ({ id: r.id, name: `${r.firstName ?? ''} ${r.lastName ?? ''}`, license: r.license ?? undefined })));
+    }
+    db.close();
+  }
+  const byName = matchByName(regionalPlayers, new Map([...names].map(([l, n]) => [l, n.name])));
+
   let lvGames = 0, duplicates = 0;
   for (const spec of opts.region as string[]) {
     const [regionSpec, path] = spec.split('=');
@@ -177,6 +260,8 @@ async function main() {
     if (!hasLicenses) { console.warn(`${region}: no licenses read yet, skipped`); db.close(); continue; }
     const lic = new Map((db.prepare('SELECT player_id, license FROM player_licenses WHERE license IS NOT NULL').all() as any[])
       .map(r => [r.player_id as number, r.license as string]));
+    const named = byName.get(region) ?? new Map<number, string>();
+    for (const [id, l] of named) lic.set(id, l);
     for (const p of db.prepare('SELECT id, firstName, lastName FROM players').all() as any[]) {
       const l = lic.get(p.id);
       if (!l || sourceOf.has(l)) continue; // the first region wins
@@ -201,7 +286,7 @@ async function main() {
       games.push({ day, type: r.type, competition: `${region}:${r.cid}\t${regionName}: ${r.name}`, key: `${region}:${r.cid}`, a, b, s1: r.score1, s2: r.score2 });
       n++;
     }
-    console.log(`${region}: ${lic.size} players with license, ${n} games added`);
+    console.log(`${region}: ${lic.size} players with license (${named.size} of them by name), ${n} games added`);
     lvGames += n;
     db.close();
   }
