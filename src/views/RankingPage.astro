@@ -164,6 +164,7 @@ const initialRanking = withRanks(
             {categories.length > 0 && (
               <select id="gruppe" aria-label="Kategorie" class="flex-1 sm:flex-none border border-gray-300 rounded-md px-2 py-2 sm:px-3 sm:py-1 text-base sm:text-sm">
                 <option value="">Alle Kategorien</option>
+                {categories.some((c) => c.id === 'damen') && <option value="herren">Herren</option>}
                 {categories.map((c) => <option value={c.id}>{c.label}</option>)}
               </select>
             )}
@@ -275,7 +276,7 @@ const initialRanking = withRanks(
           const lv = lvSelect ? lvSelect.value : '';
           const since = v === 'alle' ? -Infinity : Date.now() / 1000 - Number(v) * 365.25 * 86400;
           const group = groupSelect ? groupSelect.value : '';
-          return extendedRanking.filter(e => (e.lastPlayed || 0) >= since && (!lv || e.lv === lv) && (!group || (e.k || '').includes(group[0])));
+          return extendedRanking.filter(e => (e.lastPlayed || 0) >= since && (!lv || e.lv === lv) && (!group || (group === 'herren' ? !(e.k || '').includes('d') : (e.k || '').includes(group[0]))));
         }
         const periodStats = JSON.parse(document.getElementById('period-stats').textContent);
         function updateNote(n) {

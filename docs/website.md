@@ -9,7 +9,7 @@ und dauert in der CI etwa 15 Minuten.
 
 | Route | Datei | Inhalt |
 |---|---|---|
-| `/` | `pages/index.astro` → `views/HomePage.astro` | Startseite: Karte der Landesverbände, Liste, Deutschland-Kachel, Namenssuche über alle Wertungen, „Weiter zu …“ (zuletzt besuchte Wertung, `localStorage`) |
+| `/` | `pages/index.astro` → `views/HomePage.astro` | Startseite: „Die Besten in Deutschland“ (Top 5 Gesamt/Herren/Damen/Senioren/Junioren), Karte der Landesverbände, Liste, Deutschland-Kachel, Namenssuche über alle Wertungen, „Weiter zu …“ (zuletzt besuchte Wertung, `localStorage`) |
 | `/<wertung>/` | `pages/[region]/index.astro` → `views/RankingPage.astro` | Rangliste (Top 100, Filter aktiv 1/2/3 Jahre/alle, Deutschland: Filter nach Landesverband) |
 | `/<wertung>/players/` | `views/PlayersPage.astro` | Alle Spieler:innen mit Suche |
 | `/<wertung>/players/<id>/` | `views/PlayerPage.astro` | Spielerseite: Verlauf, Gegner:innen/Partner:innen, Wettbewerbe, Links in andere Wertungen |
@@ -49,7 +49,7 @@ auf die alten Adressen.
 
 ## Kategorien: Damen, Junioren, Senioren
 
-Filter „Alle Kategorien / Damen / Junioren / Senioren“ über der Rangliste
+Filter „Alle Kategorien / Herren / Damen / Junioren / Senioren“ über der Rangliste (Herren = alle, die nicht als Damen erkannt sind)
 (URL-Parameter `?gruppe=damen`). Es gibt keine eigene ELO: gefiltert wird die normale
 Rangliste, Plätze zählen innerhalb des Filters. Kein Mindestspiel-Filter.
 
