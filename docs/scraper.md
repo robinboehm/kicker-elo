@@ -129,7 +129,7 @@ npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
 - **Cache-Format 2** (`de-cache.sqlite`, Spalten `disciplines`, `v`): alle Spiele mit
   Disziplin, auch mit Spieler:innen ohne Nummer (Kickertool-Id, Name in `names`, für die
   Landesverbände). Ältere Einträge werden nach und nach neu geladen (`--upgrade-max`,
-  800 je Lauf).
+  2500 je Lauf).
 - Namen kommen bevorzugt aus der LV-Datenbank (dort greifen Löschwünsche), sonst aus
   Kickertool. Die Reihenfolge der `--region`-Angaben ist die Priorität.
 

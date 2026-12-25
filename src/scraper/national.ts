@@ -249,7 +249,7 @@ async function main() {
     .option('--region <spec...>', 'Landesverband databases with player licenses (id=path or id:Name=path; Name defaults to the region name of src/regions.ts), in order of name priority', [])
     .option('--from-year <year>', 'first year of the DTFB calendar', '2025')
     .option('--no-fetch', 'only build from the cache')
-    .option('--upgrade-max <n>', 'tournaments of an older cache format to read again per run', '800')
+    .option('--upgrade-max <n>', 'tournaments of an older cache format to read again per run', '2500')
     .option('--delay <ms>', 'pause between HTTP requests', '200')
     .parse();
   const opts = program.opts();
