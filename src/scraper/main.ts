@@ -13,6 +13,7 @@ import { program } from 'commander';
 import Database from 'better-sqlite3';
 import { CompetitionType } from '../types/database.js';
 import { ScraperDatabase } from './database.js';
+import { isLicense } from './national.js';
 import { Downloader } from './downloader.js';
 import { siteById, profileUrl, seasonOptions } from './sites.js';
 import {
@@ -237,7 +238,8 @@ function syncKickertoolCache(db: ScraperDatabase, cachePath: string, recheckDays
   for (const r of rows) {
     const prev = db.getKickertoolTournament(r.id);
     if (prev && prev.updatedAt === r.updated_at && !(prev.matched < prev.played && prev.dayKey >= recheckFrom)) continue;
-    const list: [string[], string[], number][] = JSON.parse(r.games);
+    // games with players without DTFB number (cache format 2) cannot be matched by license
+    const list = (JSON.parse(r.games) as [string[], string[], number][]).filter(([a, b]) => [...a, ...b].every(isLicense));
     const t = { dayKey: r.day as number, games: list.map(([a, b, x]) => ({ teams: [[...a].sort(), [...b].sort()] as [string[], string[]], draw: x === 0.5 })) };
     const stored: StoredGame[] = db.tournamentGames(shiftDay(t.dayKey, -1), shiftDay(t.dayKey, 1)).map(g => ({
       matchId: g.matchId,
