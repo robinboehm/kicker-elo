@@ -118,6 +118,9 @@ export class ScraperDatabase {
   private db: Database.Database;
   private k: KFactors;
 
+  /** the underlying database, for queries without a helper here */
+  raw(): Database.Database { return this.db; }
+
   constructor(sqlitePath: string, kLeague: number, kTournament: number) {
     this.k = { kLeague, kTournament };
     this.db = new Database(sqlitePath);
@@ -322,7 +325,7 @@ export class ScraperDatabase {
   playersWithoutLicense(recheckBefore: number): number[] {
     return (this.db.prepare(
       `SELECT p.id FROM players p LEFT JOIN player_licenses l ON l.player_id = p.id
-       WHERE p.id > 0 AND (l.player_id IS NULL OR (l.license IS NULL AND l.checked_at < ?)) ORDER BY p.id`
+       WHERE p.id > 0 AND p.id < 90000000 AND (l.player_id IS NULL OR (l.license IS NULL AND l.checked_at < ?)) ORDER BY p.id`
     ).all(recheckBefore) as { id: number }[]).map((r) => r.id);
   }
 

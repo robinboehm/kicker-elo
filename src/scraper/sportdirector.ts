@@ -149,7 +149,8 @@ async function main() {
   // players by full name ("Last, First"); new ones get the next free id
   const ids = new Map<string, number>();
   for (const p of db['db'].prepare('SELECT id, firstName, lastName FROM players').all() as any[]) ids.set(`${p.lastName}, ${p.firstName}`, p.id);
-  let nextId = Math.max(0, ...ids.values()) + 1;
+  // (ids from 90,000,000 on are profiles from Kickertool tournaments, see kickertool-tournaments.ts)
+  let nextId = Math.max(0, ...[...ids.values()].filter(id => id < 90_000_000)) + 1;
   const playerId = (full: string) => {
     let id = ids.get(full);
     if (id === undefined) {

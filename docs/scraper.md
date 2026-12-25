@@ -71,7 +71,40 @@ npx tsx src/scraper/sportdirector.ts db-bayern.sqlite -t latest --refresh-days 4
   gleichem Namen. Die Suche sperrt nach einigen Dutzend Anfragen kurz: 3 s Pause, bei
   einer Seite ohne Ergebnis 60 s warten und einmal wiederholen, sonst für diesen Lauf
   aufhören. „Keine Spielernummer gefunden“ ist das einzige echte „ohne Lizenz“.
-- Keine Turniere (die alten Joomla-Turniere 2016–2022 zeigen nur Platzierungen).
+- Keine Turniere auf btfv.de (die alten Joomla-Turniere 2016–2022 zeigen nur
+  Platzierungen); die Turniere kommen aus Kickertool (nächster Abschnitt).
+
+## Kickertool-Turniere für die Landesverbände (`kickertool-tournaments.ts`)
+
+```bash
+npx tsx src/scraper/import-kickertool.ts db-bayern.sqlite --cache de-cache.sqlite --region bayern
+```
+
+Läuft in `scrape-landesverband.sh` nach jedem Verbandslauf (nicht für Berlin: dort zählen
+weiter nur die TFVB-Turniere). Holt aus dem Kickertool-Cache der Deutschland-Wertung die
+Turniere, die die Verbandsseite nicht hat; für Bayern sind das alle Turniere.
+
+- **Welche:** Name enthält Challenger oder Mini-Challenger („Herbstchallenger“,
+  „Minichallenger_MDYP_19“; nicht „DoDo BYP (kein Challenger)“) oder ist eine
+  Landesmeisterschaft („Bayerische Meisterschaft 2026“, „NRW Landesmeisterschaft“; keine
+  Vereins-, Stadt-, Hochschul- oder Deutsche Meisterschaft). DYPs, Monster-DYPs und
+  Spaßturniere zählen nicht. Einzelne Turniere von Hand: `sources/kickertool-turniere.tsv`.
+- **Welcher Verband:** der des Veranstalters (Kickertool-Ergebnisseite): die Spielernummer,
+  die die meisten Spieler:innen aller seiner Turniere haben, wenn mindestens die Hälfte
+  überhaupt eine Nummer hat (sonst keiner: ausländische Veranstalter, reine Freizeitrunden).
+  Abweichungen von Hand: `sources/kickertool-veranstalter.tsv` (z. B. TFC Osnabrück →
+  Niedersachsen, KickerClub München → Bayern).
+- **Nicht doppelt:** hat die Verbandsseite am selben Tag (±1) schon mindestens 30 % der
+  Paarungen (über Spielernummer oder vollen Namen), bleibt das Turnier weg und ein früher
+  importiertes wird wieder entfernt.
+- **Personen:** über die Spielernummer zum vorhandenen Profil, sonst über den eindeutigen
+  vollen Namen, sonst ein neues Profil (Ids ab 90.000.000; Lizenzsuche überspringt sie).
+  Spiele mit Platzhaltern („Teilnehmer X“, „Gast 3“) oder Namenlosen bleiben weg.
+- **Gespeichert** je Disziplin („Bayerische Meisterschaft 2026 (BTFV e.V.): Dameneinzel“)
+  mit negativer `tfvbId`, Ergebnis 1:0 bzw. 1:1 (Unentschieden). „Mini“ im Namen halbiert
+  den k-Faktor wie bei den Verbandsturnieren; fehlt es, wird „(Mini-Challenger)“ angehängt.
+- Die Deutschland-Wertung liest diese Turniere nicht aus der LV-Datenbank, sondern direkt
+  aus Kickertool.
 
 ## Deutschland-Wertung (`national.ts`)
 
@@ -91,6 +124,12 @@ npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
   `COMMON_LAST_NAME`) nur mit einer Nummer des eigenen Verbands (`REGION_PREFIXES`).
 - Ein LV-Spiel, das auch in einem Kickertool-Turnier steht (gleiche Teams, ±1 Tag), zählt
   nur einmal (aus Kickertool).
+- Kickertool-Turniere werden **je Disziplin** gespeichert („…: Dameneinzel“), so greift
+  auch dort die Kategorie-Erkennung.
+- **Cache-Format 2** (`de-cache.sqlite`, Spalten `disciplines`, `v`): alle Spiele mit
+  Disziplin, auch mit Spieler:innen ohne Nummer (Kickertool-Id, Name in `names`, für die
+  Landesverbände). Ältere Einträge werden nach und nach neu geladen (`--upgrade-max`,
+  800 je Lauf).
 - Namen kommen bevorzugt aus der LV-Datenbank (dort greifen Löschwünsche), sonst aus
   Kickertool. Die Reihenfolge der `--region`-Angaben ist die Priorität.
 

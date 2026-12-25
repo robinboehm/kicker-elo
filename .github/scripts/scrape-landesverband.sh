@@ -3,8 +3,9 @@
 # src/scraper/sites.ts, whose id is also its region id in src/regions.ts):
 # (Bayern: src/scraper/sportdirector.ts instead)
 # download db-<site>.sqlite, find new league competitions, scrape the two
-# newest tournament seasons and recent games, draws from the Kickertool cache
-# of the Germany-wide rating (de-cache.sqlite, if present), verify, upload.
+# newest tournament seasons and recent games, draws and missing Challenger/
+# Landesmeisterschaften from the Kickertool cache of the Germany-wide rating
+# (de-cache.sqlite, if present), verify, upload.
 # The first full scrape (all seasons) takes hours and is done by hand; without
 # a stored database this does nothing.
 #
@@ -34,6 +35,11 @@ fi
 rc=$?
 [ $rc -eq 0 ] || [ $rc -eq 2 ] || exit $rc
 set -e
+# Challenger, Mini-Challenger and Landesmeisterschaften from the DTFB calendar that the
+# site does not have (Bayern: all its tournaments), see src/scraper/kickertool-tournaments.ts
+if [ -f de-cache.sqlite ]; then
+  npx tsx src/scraper/import-kickertool.ts "$db" --cache de-cache.sqlite --region "$site"
+fi
 npm run verify:elo -- "$db"
 sqlite3 "$db" 'VACUUM'
 gzip -9 -k -f "$db"

@@ -1,0 +1,7 @@
+# Landesverband der Kickertool-Ergebnisseiten (Veranstalter), wenn die automatische
+# Zuordnung nicht passt (siehe src/scraper/kickertool-tournaments.ts).
+# Automatisch: die Spielernummer, die die meisten Spieler:innen aller Turniere des
+# Veranstalters haben, sofern mindestens die Hälfte überhaupt eine Nummer hat.
+# Format: <Name der Ergebnisseite> TAB <Wertung aus src/regions.ts, oder - für keine>
+TFC Osnabrück e.V.	niedersachsen
+KickerClub München e.V.	bayern

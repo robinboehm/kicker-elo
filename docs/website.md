@@ -60,7 +60,8 @@ Rangliste, Plätze zählen innerhalb des Filters. Kein Mindestspiel-Filter.
   nicht. „Juniorinnen“ zählt für Damen und Junioren.
 - **Junioren** nur, wenn das letzte Juniorenspiel höchstens zwei Jahre her ist.
 - **Über Wertungen hinweg**: über die Spielernummer gilt eine Erkennung in einer Wertung
-  auch in allen anderen und in Deutschland (Bayern hat keine Turniere).
+  auch in allen anderen und in Deutschland (Kickertool-Turniere sind je Disziplin
+  gespeichert, siehe docs/scraper.md).
 - **Korrekturen** von Hand in `sources/kategorien/<damen|junioren|senioren>.tsv`:
   `<wertung>:<id>` oder Spielernummer, dann `+` oder `-`. Auch für Menschen, die nicht im
   Filter auftauchen möchten. Spielerseiten zeigen die Kategorie nirgends an.

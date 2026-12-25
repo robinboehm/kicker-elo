@@ -89,7 +89,7 @@ export const REGIONS: Region[] = [
   { id: 'bayern', name: 'Bayern', base: '/bayern', db: './db-bayern.sqlite', hidden: false, source: 'btfv.de', wrapped: true,
     verband: 'BTFV', states: ['BY'], color: '#2c5aa0',
     genitive: 'Bayerns', locative: 'in Bayern',
-    championship: { pattern: /^((?:Bayerische|Landes)\s?[Mm]eisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
+    championship: { pattern: /^((?:Bayerische|Landes)\s?[Mm]eisterschaft(?:en)?(?:\s+\d{4})?)(?:\s*\([^)]*\))?\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
   { id: 'rheinland-pfalz', name: 'Rheinland-Pfalz', base: '/rheinland-pfalz', db: './db-rheinland-pfalz.sqlite', hidden: false, source: 'rptfv.de', wrapped: true,
     verband: 'RPTFV', states: ['RP'], color: '#b9785a',
     genitive: 'von Rheinland-Pfalz', locative: 'in Rheinland-Pfalz',

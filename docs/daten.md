@@ -7,7 +7,7 @@
 | `db-tfvb.sqlite` | Berlin (TFVB) | `main.ts -s tfvb` |
 | `db-<id>.sqlite` | Landesverband `<id>` (`mtfv`, `hamburg`, `nrw`, …) | `main.ts -s <id>`, Bayern: `sportdirector.ts` |
 | `db-de.sqlite` | Deutschland | `national.ts` (wird bei jedem Lauf neu gebaut) |
-| `de-cache.sqlite` | Kickertool-Cache (DTFB-Kalender, kompakte Spiele) | `national.ts` |
+| `de-cache.sqlite` | Kickertool-Cache (DTFB-Kalender ab 2025, kompakte Spiele je Disziplin) | `national.ts`, `import-kickertool.ts` |
 
 Alle Wertungs-Datenbanken haben dasselbe Schema (aus dem C++-Original übernommen und
 erweitert, angelegt in `src/scraper/database.ts`):
@@ -77,5 +77,7 @@ Vor jedem Push ins Daten-Repo prüfen, dass es privat ist
 | `kickertool.sources` | Kickertool-Orte Berlins (Slug je Zeile), nur für Unentschieden |
 | `player-names.tsv` | `id<TAB>Vorname<TAB>Nachname`: Namen, die immer gewinnen (Datenschutz, Namenswechsel) |
 | `player-merges.tsv` | `alte Id<TAB>behaltene Id  # Grund`: doppelte Profile einer Person |
+| `kickertool-turniere.tsv` | Kickertool-Id, TAB, `+`/`-`: einzelne Turniere für die Landesverbände dazunehmen oder weglassen |
+| `kickertool-veranstalter.tsv` | Name der Kickertool-Ergebnisseite, TAB, Wertung oder `-`: Verband eines Veranstalters von Hand |
 | `kategorien/<id>.tsv` | `<wertung>:<id>` oder Spielernummer, TAB, `+`/`-`, `# Grund`: Korrekturen der Kategorien Damen/Junioren/Senioren (docs/website.md) |
 | `dtfb-league.sources` | DTFB-Ligen (gehören nicht in die Berliner Wertung) |

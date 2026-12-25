@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from 'cheerio';
 import { parseLicense, parseOverviewDate, scrapeLeagueGame, scrapeTournament, TournamentSource } from '../src/scraper/scrape-utils.ts';
-import { compactTournament, idLicense, licenseId } from '../src/scraper/national.ts';
+import { compactTournament, disciplineCompetitionName, idLicense, licenseId, splitKtName } from '../src/scraper/national.ts';
 import { seasonOptions } from '../src/scraper/sites.ts';
 import { regionById } from '../src/regions.ts';
 
@@ -85,23 +85,30 @@ test('license from a SportsManager profile page', () => {
   assert.equal(idLicense(1200081), '12-0081');
 });
 
-test('Kickertool export: only games with licensed players, draws as 0.5', () => {
+test('Kickertool export: all games with discipline, names also of players without number', () => {
   const p = (_id: string) => ({ _id, type: 'player', firstName: 'F' + _id, lastName: 'L' });
   const c = compactTournament({
     tournaments: [{ name: 'Cup', startTime: '2026-12-05T23:00:00.000Z' }],
-    entries: [p('02-1'), p('02-2'), p('player-x'), { _id: 't1', type: 'team', players: ['02-1', '02-2'] },
-      { _id: 't2', type: 'team', players: ['12-3', '12-4'] }],
+    disciplines: [{ _id: 'd1', name: 'Herreneinzel' }, { _id: 'd2', name: 'Offenes Doppel' }],
+    stages: [{ _id: 's1', disciplineIds: ['d1'] }, { _id: 's2', disciplineIds: ['d2'] }],
+    entries: [p('02-1'), p('02-2'), { _id: 'hash-x', type: 'player_name', name: 'Karl  Rothörl' },
+      { _id: 't1', type: 'team', players: ['02-1', '02-2'] }, { _id: 't2', type: 'team', players: ['12-3', '12-4'] }],
     matches: [
-      { state: 'played', entries: ['02-1', '02-2'], winner: 1, startTime: '2026-12-06T10:00:00Z' },
-      { state: 'played', entries: ['02-1', 'player-x'], winner: 0, startTime: '2026-12-06T10:05:00Z' },
-      { state: 'played', entries: ['t1', 't2'], draw: true, startTime: '2026-12-06T10:10:00Z' },
-      { state: 'open', entries: ['02-1', '02-2'] },
+      { state: 'played', stageId: 's1', entries: ['02-1', '02-2'], winner: 1, startTime: '2026-12-06T10:00:00Z' },
+      { state: 'played', stageId: 's1', entries: ['02-1', 'hash-x'], winner: 0, startTime: '2026-12-06T10:05:00Z' },
+      { state: 'played', stageId: 's2', entries: ['t1', 't2'], draw: true, startTime: '2026-12-06T10:10:00Z' },
+      { state: 'open', stageId: 's1', entries: ['02-1', '02-2'] },
     ],
   }, '2026-12-06');
   assert.equal(c!.day, 20261206);
-  assert.deepEqual(c!.games, [[['02-1'], ['02-2'], 0], [['02-1', '02-2'], ['12-3', '12-4'], 0.5]]);
-  assert.equal(c!.names['02-1'], 'F02-1 L');
-  assert.equal(c!.names['player-x'], undefined);
+  assert.deepEqual(c!.disciplines, ['Herreneinzel', 'Offenes Doppel']);
+  assert.deepEqual(c!.games, [[['02-1'], ['02-2'], 0, 0], [['02-1'], ['hash-x'], 1, 0], [['02-1', '02-2'], ['12-3', '12-4'], 0.5, 1]]);
+  assert.equal(c!.names['02-1'], 'F02-1\tL');
+  assert.equal(c!.names['hash-x'], 'Karl Rothörl');
+  assert.deepEqual(splitKtName(c!.names['02-1']), ['F02-1', 'L']);
+  assert.deepEqual(splitKtName('Karl Rothörl'), ['Karl', 'Rothörl']);
+  assert.equal(disciplineCompetitionName('Cup', 'Herreneinzel', 2), 'Cup: Herreneinzel');
+  assert.equal(disciplineCompetitionName('Cup', 'Discipline 1', 1), 'Cup');
 });
 
 test('championship names of the ratings', () => {
@@ -111,6 +118,7 @@ test('championship names of the ratings', () => {
   assert.deepEqual(ev('saarland', 'Saarlandmeisterschaft: Herreneinzel'), ['Saarlandmeisterschaft', 'Herreneinzel']);
   assert.deepEqual(ev('hessen', 'Landesmeisterschaft Tfvh 2026: Herren Doppel'), ['Landesmeisterschaft Tfvh 2026', 'Herren Doppel']);
   assert.deepEqual(ev('bremen', 'Landesmeisterschaft 2026: Damen Einzel'), ['Landesmeisterschaft 2026', 'Damen Einzel']);
+  assert.deepEqual(ev('bayern', 'Bayerische Meisterschaft 2026 (BTFV e.V.): Dameneinzel'), ['Bayerische Meisterschaft 2026', 'Dameneinzel']);
   assert.equal(ev('saarland', 'Saarlandmeisterschaft Hansberg: Mixed'), null, 'other table makes are not the championship');
   assert.equal(ev('niedersachsen', 'Oldenburger Stadtmeisterschaft: Offenes Doppel'), null);
 });

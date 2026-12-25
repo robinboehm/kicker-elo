@@ -1,0 +1,4 @@
+# Einzelne Kickertool-Turniere des DTFB-Kalenders für die Landesverbands-Wertungen
+# (siehe src/scraper/kickertool-tournaments.ts). Gezählt werden sonst nur Challenger
+# und Mini-Challenger (am Namen erkannt).
+# Format: <Kickertool-Id, z. B. tio:FoMusvRyK3VoG> TAB <+ dazunehmen | - weglassen>  # Name

@@ -109,12 +109,19 @@ const berlinDay = (iso: string) => {
   return parseInt(`${g('year')}${g('month')}${g('day')}`, 10);
 };
 
-/** One rated game: licenses of both sides, result for side a (1, 0.5, 0) */
-export type CompactGame = [string[], string[], number];
+/**
+ * One game: player ids of both sides (DTFB license, or Kickertool's entry id for
+ * players without one), result for side a (1, 0.5, 0), index into `disciplines`.
+ * The Germany-wide rating uses only games in which every player has a license.
+ */
+export type CompactGame = [string[], string[], number, number];
+/** cache format: 2 = with disciplines and players without license */
+export const CACHE_VERSION = 2;
+export const isLicense = (id: string) => LICENSE.test(id);
 
-/** The licensed games of one Kickertool tournament export, in playing order. */
+/** The games of one Kickertool tournament export, in playing order. */
 export function compactTournament(json: any, fallbackDate: string):
-  { day: number; name: string; games: CompactGame[]; names: Record<string, string> } | null {
+  { day: number; name: string; games: CompactGame[]; names: Record<string, string>; disciplines: string[] } | null {
   const t = json?.tournaments?.[0];
   const played = (json?.matches ?? []).filter((m: any) => m.state === 'played' && m.entries?.length === 2);
   if (!t) return null;
@@ -131,28 +138,63 @@ export function compactTournament(json: any, fallbackDate: string):
     String(m.roundOrder ?? 0).padStart(4, '0'), String(m.order ?? 0).padStart(4, '0')].join('|');
   played.sort((a: any, b: any) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 
+  // discipline of a game: through its stage ("Herreneinzel", "Damendoppel", …)
+  const disciplineName = new Map<string, string>((json.disciplines ?? []).map((d: any) => [d._id, String(d.name ?? '')]));
+  const disciplines: string[] = [];
+  const disciplineOfStage = new Map<string, number>();
+  for (const st of json.stages ?? []) {
+    const label = (st.disciplineIds ?? []).map((id: string) => disciplineName.get(id) ?? '').filter(Boolean).join(' / ');
+    if (!disciplines.includes(label)) disciplines.push(label);
+    disciplineOfStage.set(st._id, disciplines.indexOf(label));
+  }
+  if (!disciplines.length) disciplines.push('');
+
   const games: CompactGame[] = [];
   for (const m of played) {
     const a = side(m.entries[0]), b = side(m.entries[1]);
     const shape = (a.length === 1 && b.length === 1) || (a.length === 2 && b.length === 2);
-    if (!shape || ![...a, ...b].every(x => LICENSE.test(x))) continue;
+    if (!shape) continue;
     if (new Set([...a, ...b]).size !== a.length + b.length) continue;
     const draw = !!m.draw || m.winner === -1;
     if (!draw && m.winner !== 0 && m.winner !== 1) continue;
-    games.push([a, b, draw ? 0.5 : m.winner === 0 ? 1 : 0]);
+    games.push([a, b, draw ? 0.5 : m.winner === 0 ? 1 : 0, disciplineOfStage.get(m.stageId) ?? 0]);
   }
+  // names of everyone in a game: "First\tLast"
+  const inGames = new Set(games.flatMap(([a, b]) => [...a, ...b]));
   const names: Record<string, string> = {};
   for (const e of json.entries ?? []) {
-    if (e.type === 'player' && LICENSE.test(e._id)) names[e._id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim();
+    if (!inGames.has(String(e._id))) continue;
+    if (e.type === 'player') names[e._id] = `${String(e.firstName ?? '').trim()}\t${String(e.lastName ?? '').trim()}`;
+    // player without DTFB number: a free-text name ("Karl Rothörl")
+    else if (e.type === 'player_name' && e.name) names[e._id] = String(e.name).replace(/\s+/g, ' ').trim();
   }
-  return { day: start ? berlinDay(start) : 0, name: String(t.name ?? ''), games, names };
+  return { day: start ? berlinDay(start) : 0, name: String(t.name ?? ''), games, names, disciplines };
 }
 
 const CACHE_SCHEMA = `CREATE TABLE IF NOT EXISTS kickertool (
   id text PRIMARY KEY, updated_at text, day integer, name text, page text, games text, names text)`;
 
+/** adds the columns of cache format 2 to an older cache */
+export function upgradeCache(cache: Database.Database) {
+  cache.exec(CACHE_SCHEMA);
+  const cols = new Set((cache.prepare('PRAGMA table_info(kickertool)').all() as any[]).map(c => c.name));
+  if (!cols.has('disciplines')) cache.exec("ALTER TABLE kickertool ADD COLUMN disciplines text NOT NULL DEFAULT '[\"\"]'");
+  if (!cols.has('v')) cache.exec('ALTER TABLE kickertool ADD COLUMN v integer NOT NULL DEFAULT 1');
+}
+
+/** "First\tLast" (format 2) or "First Last" (format 1) -> [first, last] */
+export const splitKtName = (name: string): [string, string] => {
+  if (name.includes('\t')) { const [f, l] = name.split('\t'); return [f, l]; }
+  const i = name.lastIndexOf(' ');
+  return i > 0 ? [name.slice(0, i), name.slice(i + 1)] : [name, ''];
+};
+
+/** "Bayerische Meisterschaft 2026: Dameneinzel"; no suffix for a single unnamed discipline */
+export const disciplineCompetitionName = (name: string, discipline: string, disciplineCount: number) =>
+  discipline && !/^(Disziplin|Discipline) \d+$/i.test(discipline.trim()) ? `${name}: ${discipline.trim()}` : name;
+
 /** Downloads new and changed tournaments of the DTFB calendar into the cache. */
-async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: number) {
+async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: number, upgradeMax: number) {
   const now = new Date();
   const list: any[] = [];
   for (let y = fromYear; y <= now.getUTCFullYear(); y++) {
@@ -162,17 +204,24 @@ async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: 
       list.push(...JSON.parse(await dl.fetchText(`${KICKERTOOL_API}/tournaments?from=${from}&to=${to}&filter=dtfb`)));
     }
   }
-  const known = new Map((cache.prepare('SELECT id, updated_at FROM kickertool').all() as any[]).map(r => [r.id, r.updated_at]));
-  const put = cache.prepare('INSERT OR REPLACE INTO kickertool (id, updated_at, day, name, page, games, names) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const known = new Map((cache.prepare('SELECT id, updated_at, v FROM kickertool').all() as any[]).map(r => [r.id, r]));
+  const put = cache.prepare('INSERT OR REPLACE INTO kickertool (id, updated_at, day, name, page, games, names, disciplines, v) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const seen = new Set<string>();
-  let fetched = 0, failed = 0;
+  let fetched = 0, failed = 0, upgrades = 0, outdated = 0;
   for (const t of list) {
     if (t.state !== 'finished' || seen.has(t._id)) continue;
     seen.add(t._id);
-    if (known.get(t._id) === t.updatedAt) continue;
+    const k = known.get(t._id);
+    if (k && k.updated_at === t.updatedAt) {
+      if (k.v >= CACHE_VERSION) continue;
+      // stored in the old format: read again, a limited number per run
+      if (upgrades >= upgradeMax) { outdated++; continue; }
+      upgrades++;
+    }
     try {
       const c = compactTournament(JSON.parse(await dl.fetchText(`${KICKERTOOL_API}/tournaments/${encodeURIComponent(t._id)}`)), t.date);
-      put.run(t._id, t.updatedAt, c?.day ?? 0, c?.name ?? t.name ?? '', t.resultPage?.name ?? '', JSON.stringify(c?.games ?? []), JSON.stringify(c?.names ?? {}));
+      put.run(t._id, t.updatedAt, c?.day ?? 0, c?.name ?? t.name ?? '', t.resultPage?.name ?? '', JSON.stringify(c?.games ?? []),
+        JSON.stringify(c?.names ?? {}), JSON.stringify(c?.disciplines ?? ['']), CACHE_VERSION);
       fetched++;
       if (fetched % 100 === 0) console.log(`${fetched} tournaments downloaded`);
     } catch (e) {
@@ -180,7 +229,8 @@ async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: 
       console.error(`Kickertool ${t._id} failed: ${e}`);
     }
   }
-  console.log(`DTFB calendar: ${seen.size} finished tournaments, ${fetched} downloaded, ${failed} failed`);
+  console.log(`DTFB calendar: ${seen.size} finished tournaments, ${fetched} downloaded (${upgrades} in the new format), ${failed} failed` +
+    (outdated ? `, ${outdated} still in the old format (next run)` : ''));
   return failed;
 }
 
@@ -199,34 +249,40 @@ async function main() {
     .option('--region <spec...>', 'Landesverband databases with player licenses (id=path or id:Name=path; Name defaults to the region name of src/regions.ts), in order of name priority', [])
     .option('--from-year <year>', 'first year of the DTFB calendar', '2025')
     .option('--no-fetch', 'only build from the cache')
+    .option('--upgrade-max <n>', 'tournaments of an older cache format to read again per run', '800')
     .option('--delay <ms>', 'pause between HTTP requests', '200')
     .parse();
   const opts = program.opts();
   const out = program.args[0];
 
   const cache = new Database(opts.cache);
-  cache.exec(CACHE_SCHEMA);
+  upgradeCache(cache);
   let failures = 0;
-  if (opts.fetch) failures += await syncCalendar(cache, new Downloader(parseInt(opts.delay, 10)), parseInt(opts.fromYear, 10));
+  if (opts.fetch) failures += await syncCalendar(cache, new Downloader(parseInt(opts.delay, 10)), parseInt(opts.fromYear, 10), parseInt(opts.upgradeMax, 10) || 0);
 
   const names = new Map<string, { name: string; day: number }>();
   const sourceOf = new Map<string, { region: string; id: number }>();
   const games: Game[] = [];
 
   // ---- Kickertool
-  const kt = cache.prepare('SELECT id, day, name, page, games, names FROM kickertool WHERE day > 0 ORDER BY day, id').all() as any[];
+  const kt = cache.prepare('SELECT id, day, name, page, games, names, disciplines FROM kickertool WHERE day > 0 ORDER BY day, id').all() as any[];
   const ktIndex = new Map<string, number[]>(); // pairKey -> days, for de-duplication
   for (const t of kt) {
-    const list: CompactGame[] = JSON.parse(t.games);
+    // only games in which everyone has a license
+    const list = (JSON.parse(t.games) as CompactGame[]).filter(([a, b]) => [...a, ...b].every(isLicense));
     if (list.length === 0) continue;
     for (const [lic, name] of Object.entries(JSON.parse(t.names) as Record<string, string>)) {
+      if (!isLicense(lic)) continue;
+      const full = splitKtName(name).join(' ').trim();
       const old = names.get(lic);
-      if (name && (!old || t.day >= old.day)) names.set(lic, { name, day: t.day });
+      if (full && (!old || t.day >= old.day)) names.set(lic, { name: full, day: t.day });
     }
     const competition = t.page && !String(t.name).includes(t.page) ? `${t.name} (${t.page})` : String(t.name);
-    for (const [a, b, r] of list) {
+    const disciplines: string[] = JSON.parse(t.disciplines ?? '[""]');
+    for (const [a, b, r, d = 0] of list) {
       const [s1, s2] = r === 0.5 ? [1, 1] : r === 1 ? [1, 0] : [0, 1];
-      games.push({ day: t.day, type: CompetitionType.Tournament, competition: `kt:${t.id}\t${competition}`, key: t.id, a, b, s1, s2 });
+      const name = disciplineCompetitionName(competition, disciplines[d] ?? '', disciplines.length);
+      games.push({ day: t.day, type: CompetitionType.Tournament, competition: `kt:${t.id}:${d}\t${name}`, key: t.id, a, b, s1, s2 });
       const k = pairKey(a, b);
       (ktIndex.get(k) ?? ktIndex.set(k, []).get(k)!).push(dayNumber(t.day));
     }
@@ -270,6 +326,7 @@ async function main() {
     const rows = db.prepare(`SELECT m.position, m.type AS mtype, m.score1, m.score2, m.p1, m.p2, m.p11, m.p22,
         c.id AS cid, c.type, c.name, c.year, c.month, c.day
       FROM matches m JOIN competitions c ON c.id = m.competition_id
+      WHERE c.tfvbId >= 0 -- below zero: Kickertool tournaments, read here directly
       ORDER BY c.year, c.month, c.day, c.id, m.position, m.id`).all() as any[];
     let n = 0;
     for (const r of rows) {
