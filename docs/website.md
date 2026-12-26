@@ -62,6 +62,11 @@ Rangliste, Plätze zählen innerhalb des Filters. Kein Mindestspiel-Filter.
 - **Über Wertungen hinweg**: über die Spielernummer gilt eine Erkennung in einer Wertung
   auch in allen anderen und in Deutschland (Kickertool-Turniere sind je Disziplin
   gespeichert, siehe docs/scraper.md).
+- **DTFB-Kategorien gehen vor:** Für Personen mit Spielernummer entscheidet, was die
+  DTFB-Spielerdatenbank sagt (über Kickertool, Tabelle `dtfb_categories`): `women`/`men`
+  für Damen, `senior`, `junior`. Wichtig bei gemeinsamen Vorrunden wie im „Damen und
+  Senioren Challenger“, die unter einer Disziplin laufen. Nur ohne diese Angabe zählt die
+  gespielte Disziplin.
 - **Korrekturen** von Hand in `sources/kategorien/<damen|junioren|senioren>.tsv`:
   `<wertung>:<id>` oder Spielernummer, dann `+` oder `-`. Auch für Menschen, die nicht im
   Filter auftauchen möchten. Spielerseiten zeigen die Kategorie nirgends an.

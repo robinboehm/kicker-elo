@@ -7,7 +7,9 @@ import { builtRegions, type Region } from '../regions';
  * gender or age, so a player belongs to a category if they played its discipline
  * in a tournament ("…: Damen Einzel", "…: Junioren Doppel"), in any rating: the
  * player number (license) carries it over to the other ratings and Deutschland.
- * sources/kategorien/<id>.tsv corrects it by hand (see the head of those files).
+ * For players with a DTFB number the DTFB player database decides where it is known
+ * (Kickertool exports carry "women"/"men", "senior", "junior"; table dtfb_categories
+ * of Deutschland). sources/kategorien/<id>.tsv corrects it by hand (see the head of those files).
  *
  * Only the discipline counts (the part after the last ":"), never the event name
  * ("DTFB Challenger Damen, Junioren, Senioren: Junioren Einzel" is Junioren), and
@@ -73,6 +75,17 @@ interface RegionData {
   detected: Map<number, Map<string, number>>;
   /** player -> player number (Deutschland: the id itself) */
   license: Map<number, number>;
+  /** Deutschland only: player number -> DTFB categories ("women", "senior", …) and their day (unix seconds) */
+  official: Map<number, { cats: string[]; t: number }>;
+}
+
+/** DTFB categories (Kickertool's player database) of a category: undefined = says nothing about it */
+export function officialMember(category: string, cats: string[]): boolean | undefined {
+  if (!cats.length) return undefined;
+  if (category === 'damen') return cats.includes('women') ? true : cats.includes('men') ? false : undefined;
+  if (category === 'senioren') return cats.includes('senior');
+  if (category === 'junioren') return cats.includes('junior');
+  return undefined;
 }
 
 function readRegion(region: Region): RegionData {
@@ -100,8 +113,15 @@ function readRegion(region: Region): RegionData {
       if (/^\d{2}-\d+$/.test(r.license)) license.set(r.id, licenseNumber(r.license));
     }
   }
+  const official = new Map<number, { cats: string[]; t: number }>();
+  if (region.national && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'dtfb_categories'").get()) {
+    for (const r of db.prepare('SELECT player_id AS id, categories, day FROM dtfb_categories').all() as { id: number; categories: string; day: number }[]) {
+      const t = Date.UTC(Math.floor(r.day / 10000), Math.floor(r.day / 100) % 100 - 1, r.day % 100) / 1000;
+      official.set(r.id, { cats: r.categories.split(',').filter(Boolean), t });
+    }
+  }
   db.close();
-  return { detected, license };
+  return { detected, license, official };
 }
 
 let cache: Map<string, Map<number, string[]>> | null = null;
@@ -130,6 +150,17 @@ function computeAll(): Map<string, Map<number, string[]>> {
         if (t !== undefined && l) byLicense.set(l, Math.max(byLicense.get(l) ?? 0, t));
       }
     }
+    // the DTFB player database (Kickertool) knows gender and age class: it wins over the
+    // disciplines played ("Damen und Senioren Challenger" with one joint preliminary round)
+    const official = new Map<number, boolean>();
+    for (const { official: o } of data.values()) {
+      for (const [l, { cats, t }] of o) {
+        const member = officialMember(cat.id, cats);
+        if (member === undefined) continue;
+        official.set(l, member);
+        if (member) byLicense.set(l, Math.max(byLicense.get(l) ?? 0, t));
+      }
+    }
     const corrections = readCorrections(`sources/kategorien/${cat.id}.tsv`);
     const removedLicenses = new Set(corrections.filter((c) => !c.add && c.license).map((c) => c.license!));
     const addedLicenses = new Set(corrections.filter((c) => c.add && c.license).map((c) => c.license!));
@@ -148,6 +179,7 @@ function computeAll(): Map<string, Map<number, string[]>> {
       for (const [p, l] of license) {
         const t = byLicense.get(l);
         if (t !== undefined && fresh(t)) members.add(p);
+        if (official.get(l) === false) members.delete(p);
         if (addedLicenses.has(l)) members.add(p);
         if (removedLicenses.has(l)) members.delete(p);
       }

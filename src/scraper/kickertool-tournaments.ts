@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { ScraperDatabase } from './database.js';
 import { CompetitionType } from '../types/database.js';
 import type { ScrapedCompetition } from './scrape-utils.js';
-import { CACHE_VERSION, isLicense, splitKtName, disciplineCompetitionName, type CompactGame } from './national.js';
+import { CACHE_VERSION_GAMES, isLicense, splitKtName, disciplineCompetitionName, type CompactGame } from './national.js';
 
 export const FIRST_NEW_PLAYER_ID = 90_000_000;
 
@@ -105,7 +105,7 @@ export function kickertoolTournaments(db: ScraperDatabase, cachePath: string, pr
   const cols = new Set((cache.prepare('PRAGMA table_info(kickertool)').all() as any[]).map(c => c.name));
   if (!cols.has('v')) { cache.close(); console.log('Kickertool cache in the old format: no tournaments yet'); return []; }
   const rows = cache.prepare(`SELECT id, day, name, page, games, names, disciplines FROM kickertool
-    WHERE day > 0 AND v >= ? AND games != '[]' ORDER BY day, id`).all(CACHE_VERSION) as any[];
+    WHERE day > 0 AND v >= ? AND games != '[]' ORDER BY day, id`).all(CACHE_VERSION_GAMES) as any[];
   cache.close();
   const overrides = files.tournaments ? readTournamentOverrides(files.tournaments) : new Map<string, boolean>();
   const organizers = files.organizers ? readOrganizers(files.organizers) : new Map<string, string | null>();

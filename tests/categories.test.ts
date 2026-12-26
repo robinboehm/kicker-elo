@@ -32,3 +32,12 @@ test('Korrekturdatei: Wertung:Id und Spielernummer', () => {
   writeFileSync(f, 'bayern:12\tja\n');
   assert.throws(() => readCorrections(f));
 });
+
+test('DTFB categories decide over the disciplines played', async () => {
+  const { officialMember } = await import('../src/database/categories.ts');
+  assert.equal(officialMember('damen', ['men', 'senior']), false);
+  assert.equal(officialMember('senioren', ['men', 'senior']), true);
+  assert.equal(officialMember('damen', ['women', 'junior']), true);
+  assert.equal(officialMember('junioren', ['women']), false);
+  assert.equal(officialMember('damen', []), undefined);
+});

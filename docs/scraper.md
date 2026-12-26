@@ -126,6 +126,9 @@ npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
   nur einmal (aus Kickertool).
 - Kickertool-Turniere werden **je Disziplin** gespeichert („…: Dameneinzel“), so greift
   auch dort die Kategorie-Erkennung.
+- **Cache-Format 3**: zusätzlich die DTFB-Kategorien jeder Person (`women`/`men`, `senior`,
+  `junior` aus der Spielerdatenbank), als dritte Spalte im Namen; landen in der Tabelle
+  `dtfb_categories` der Deutschland-Datenbank.
 - **Cache-Format 2** (`de-cache.sqlite`, Spalten `disciplines`, `v`): alle Spiele mit
   Disziplin, auch mit Spieler:innen ohne Nummer (Kickertool-Id, Name in `names`, für die
   Landesverbände). Ältere Einträge werden nach und nach neu geladen (`--upgrade-max`,

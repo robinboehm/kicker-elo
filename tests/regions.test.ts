@@ -103,7 +103,7 @@ test('Kickertool export: all games with discipline, names also of players withou
   assert.equal(c!.day, 20261206);
   assert.deepEqual(c!.disciplines, ['Herreneinzel', 'Offenes Doppel']);
   assert.deepEqual(c!.games, [[['02-1'], ['02-2'], 0, 0], [['02-1'], ['hash-x'], 1, 0], [['02-1', '02-2'], ['12-3', '12-4'], 0.5, 1]]);
-  assert.equal(c!.names['02-1'], 'F02-1\tL');
+  assert.equal(c!.names['02-1'], 'F02-1\tL\t');
   assert.equal(c!.names['hash-x'], 'Karl Rothörl');
   assert.deepEqual(splitKtName(c!.names['02-1']), ['F02-1', 'L']);
   assert.deepEqual(splitKtName('Karl Rothörl'), ['Karl', 'Rothörl']);

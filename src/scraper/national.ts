@@ -115,8 +115,10 @@ const berlinDay = (iso: string) => {
  * The Germany-wide rating uses only games in which every player has a license.
  */
 export type CompactGame = [string[], string[], number, number];
-/** cache format: 2 = with disciplines and players without license */
-export const CACHE_VERSION = 2;
+/** cache format: 2 = with disciplines and players without license, 3 = with the DTFB categories of players */
+export const CACHE_VERSION = 3;
+/** the oldest cache format the Landesverband import can read */
+export const CACHE_VERSION_GAMES = 2;
 export const isLicense = (id: string) => LICENSE.test(id);
 
 /** The games of one Kickertool tournament export, in playing order. */
@@ -164,7 +166,11 @@ export function compactTournament(json: any, fallbackDate: string):
   const names: Record<string, string> = {};
   for (const e of json.entries ?? []) {
     if (!inGames.has(String(e._id))) continue;
-    if (e.type === 'player') names[e._id] = `${String(e.firstName ?? '').trim()}\t${String(e.lastName ?? '').trim()}`;
+    // "First\tLast\tmen,senior": categories of the DTFB player database (women/men, senior, junior)
+    if (e.type === 'player') {
+      const cats = Array.isArray(e.categories) ? e.categories.map(String).join(',') : '';
+      names[e._id] = `${String(e.firstName ?? '').trim()}\t${String(e.lastName ?? '').trim()}\t${cats}`;
+    }
     // player without DTFB number: a free-text name ("Karl Rothörl")
     else if (e.type === 'player_name' && e.name) names[e._id] = String(e.name).replace(/\s+/g, ' ').trim();
   }
@@ -182,7 +188,10 @@ export function upgradeCache(cache: Database.Database) {
   if (!cols.has('v')) cache.exec('ALTER TABLE kickertool ADD COLUMN v integer NOT NULL DEFAULT 1');
 }
 
-/** "First\tLast" (format 2) or "First Last" (format 1) -> [first, last] */
+/** DTFB categories in a cached name ("First\tLast\tmen,senior"), [] if not known */
+export const ktCategories = (name: string): string[] => (name.split('\t')[2] ?? '').split(',').filter(Boolean);
+
+/** "First\tLast[\tcategories]" (format 2/3) or "First Last" (format 1) -> [first, last] */
 export const splitKtName = (name: string): [string, string] => {
   if (name.includes('\t')) { const [f, l] = name.split('\t'); return [f, l]; }
   const i = name.lastIndexOf(' ');
@@ -267,12 +276,16 @@ async function main() {
   // ---- Kickertool
   const kt = cache.prepare('SELECT id, day, name, page, games, names, disciplines FROM kickertool WHERE day > 0 ORDER BY day, id').all() as any[];
   const ktIndex = new Map<string, number[]>(); // pairKey -> days, for de-duplication
+  /** license -> DTFB categories in its newest Kickertool tournament (for src/database/categories.ts) */
+  const dtfbCategories = new Map<string, { cats: string[]; day: number }>();
   for (const t of kt) {
     // only games in which everyone has a license
     const list = (JSON.parse(t.games) as CompactGame[]).filter(([a, b]) => [...a, ...b].every(isLicense));
     if (list.length === 0) continue;
     for (const [lic, name] of Object.entries(JSON.parse(t.names) as Record<string, string>)) {
       if (!isLicense(lic)) continue;
+      const cats = ktCategories(name);
+      if (cats.length && t.day >= (dtfbCategories.get(lic)?.day ?? 0)) dtfbCategories.set(lic, { cats, day: t.day });
       const full = splitKtName(name).join(' ').trim();
       const old = names.get(lic);
       if (full && (!old || t.day >= old.day)) names.set(lic, { name: full, day: t.day });
@@ -355,6 +368,11 @@ async function main() {
   db.transaction(() => {
     db.exec(`CREATE TABLE IF NOT EXISTS player_licenses (
       player_id integer NOT NULL, license text, checked_at integer NOT NULL, primary key (player_id))`);
+    db.exec(`CREATE TABLE IF NOT EXISTS dtfb_categories (
+      player_id integer NOT NULL, categories text NOT NULL, day integer NOT NULL, primary key (player_id))`);
+    for (const [l, { cats, day }] of dtfbCategories) {
+      db.run('INSERT OR REPLACE INTO dtfb_categories (player_id, categories, day) VALUES (?, ?, ?)', licenseId(l), cats.join(','), day);
+    }
     db.exec(`CREATE TABLE IF NOT EXISTS national_sources (
       player_id integer NOT NULL, region text NOT NULL, regional_id integer NOT NULL, primary key (player_id))`);
     const used = new Set(games.flatMap(g => [...g.a, ...g.b]));
