@@ -51,7 +51,7 @@ db.transaction(() => {
     for (const [id, l] of licenses) db.setLicense(id, l);
     const existing = db.getCompetition(tfvbId, CompetitionType.Tournament);
     if (existing && key(existing.matches) === key(c.matches)) continue;
-    if (existing) { db.deleteMatches(existing.id); replaced++; } else added++;
+    if (existing) { db.deleteMatches(existing.id); replaced++; console.log(`  changed: ${c.name} (${existing.matches.length} -> ${c.matches.length} games)`); } else added++;
     const competitionId = existing?.id ?? db.addCompetition(tfvbId, CompetitionType.Tournament, c.name, c.dateTime);
     if (existing) raw.prepare('UPDATE competitions SET name = ? WHERE id = ?').run(c.name, competitionId);
     for (const m of c.matches) {

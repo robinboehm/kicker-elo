@@ -77,3 +77,21 @@ test('import: Landesverband by organizer, players by license and name, disciplin
   site.addSingleMatch(cid, 1, 2, 1, 3, 4);
   assert.equal(kickertoolTournaments(site, join(dir, 'cache.sqlite'), ['00']).length, 0);
 });
+
+test('import: a name twice on the site gets one own profile, the same in every run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kt-import2-'));
+  const cache = new Database(join(dir, 'cache.sqlite'));
+  upgradeCache(cache);
+  cache.prepare('INSERT INTO kickertool (id, updated_at, day, name, page, games, names, disciplines, v) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('t1', 'u', 20261121, 'Mini Challenger', 'Kiste', JSON.stringify([[['00-0001'], ['h1'], 1, 0]]),
+      JSON.stringify({ '00-0001': 'Anna\tA', h1: 'Jan Schneider' }), '[""]', CACHE_VERSION);
+  cache.close();
+  const db = new ScraperDatabase(join(dir, 'db.sqlite'), 18, 24);
+  db.exec(`CREATE TABLE IF NOT EXISTS player_licenses (player_id integer NOT NULL, license text, checked_at integer NOT NULL, primary key (player_id))`);
+  db.addPlayer(1, 'Jan', 'Schneider'); db.addPlayer(2, 'Jan', 'Schneider');
+  const first = kickertoolTournaments(db, join(dir, 'cache.sqlite'), ['00'])[0].competition;
+  for (const p of first.players) db.addPlayer(p.id, p.firstName, p.lastName);
+  const second = kickertoolTournaments(db, join(dir, 'cache.sqlite'), ['00'])[0].competition;
+  assert.deepEqual(second.matches[0].playerIds, first.matches[0].playerIds);
+  assert.ok(first.matches[0].playerIds[1] >= FIRST_NEW_PLAYER_ID);
+});

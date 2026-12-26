@@ -118,8 +118,12 @@ export function kickertoolTournaments(db: ScraperDatabase, cachePath: string, pr
     for (const r of raw.prepare('SELECT player_id, license FROM player_licenses WHERE license IS NOT NULL ORDER BY player_id DESC').all() as any[]) byLicense.set(r.license, r.player_id);
   }
   const byName = new Map<string, number | null>(); // null = more than one
+  // profiles made here earlier, by name: reused when the name is ambiguous on the site
+  // (else every run would make a new one)
+  const ownByName = new Map<string, number>();
   for (const p of raw.prepare('SELECT id, firstName, lastName FROM players ORDER BY id').all() as any[]) {
     const k = nameKey(p.firstName ?? '', p.lastName ?? '');
+    if (p.id >= FIRST_NEW_PLAYER_ID && !ownByName.has(k)) ownByName.set(k, p.id);
     if (!byName.has(k)) byName.set(k, p.id);
     else if (p.id < FIRST_NEW_PLAYER_ID) byName.set(k, null);
   }
@@ -195,9 +199,11 @@ export function kickertoolTournaments(db: ScraperDatabase, cachePath: string, pr
         const k = nameKey(first, last);
         const found = k ? byName.get(k) : undefined;
         if (typeof found === 'number') id = found;
+        else if (k && !isLicense(kt) && ownByName.has(k)) id = ownByName.get(k)!;
         else {
           id = nextId++;
           if (k && !byName.has(k)) byName.set(k, id);
+          if (k && !isLicense(kt) && !ownByName.has(k)) ownByName.set(k, id);
           players.set(id, { id, firstName: first || kt, lastName: last });
         }
         if (isLicense(kt)) { byLicense.set(kt, id); licenses.push([id, kt]); }
