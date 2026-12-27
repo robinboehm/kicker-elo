@@ -23,6 +23,11 @@ export interface Region {
   source: string;
   /** Germany-wide rating: players identified by DTFB license, filter by Landesverband */
   national?: boolean;
+  /**
+   * One rating for everyone (preview): also players without license, one person per
+   * Landesverband; the Landesverband filter comes from the table player_regions.
+   */
+  unified?: boolean;
   /** Kicker Wrapped (/players/<id>/wrapped/<year>/); the Telegram bot exists only for Berlin */
   wrapped?: boolean;
   telegram?: boolean;
@@ -99,6 +104,9 @@ export const REGIONS: Region[] = [
     genitive: 'Mecklenburg-Vorpommerns', locative: 'in Mecklenburg-Vorpommern',
     championship: { pattern: /^(Landesmeisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
   { id: 'de', name: 'Deutschland', base: '/de', db: './db-de.sqlite', hidden: false, source: 'Kickertool und den Landesverbänden', national: true,
+    genitive: 'Deutschlands', locative: 'in Deutschland' },
+  // preview: one rating for all players, Landesverbände as filter (national.ts --all-players)
+  { id: 'gesamt', name: 'Gesamt', base: '/gesamt', db: './db-gesamt.sqlite', hidden: true, source: 'Kickertool und den Landesverbänden', national: true, unified: true,
     genitive: 'Deutschlands', locative: 'in Deutschland' },
 ];
 

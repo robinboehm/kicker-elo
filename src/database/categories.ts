@@ -77,6 +77,8 @@ interface RegionData {
   license: Map<number, number>;
   /** Deutschland only: player number -> DTFB categories ("women", "senior", …) and their day (unix seconds) */
   official: Map<number, { cats: string[]; t: number }>;
+  /** one rating for everyone: "<rating>:<id>" of a Landesverband profile -> player id here */
+  sources: Map<string, number>;
 }
 
 /** DTFB categories (Kickertool's player database) of a category: undefined = says nothing about it */
@@ -120,8 +122,14 @@ function readRegion(region: Region): RegionData {
       official.set(r.id, { cats: r.categories.split(',').filter(Boolean), t });
     }
   }
+  const sources = new Map<string, number>();
+  if (region.unified && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'national_sources'").get()) {
+    for (const r of db.prepare('SELECT player_id AS id, region, regional_id AS rid FROM national_sources').all() as { id: number; region: string; rid: number }[]) {
+      sources.set(`${r.region}:${r.rid}`, r.id);
+    }
+  }
   db.close();
-  return { detected, license, official };
+  return { detected, license, official, sources };
 }
 
 let cache: Map<string, Map<number, string[]>> | null = null;
@@ -183,9 +191,12 @@ function computeAll(): Map<string, Map<number, string[]>> {
         if (addedLicenses.has(l)) members.add(p);
         if (removedLicenses.has(l)) members.delete(p);
       }
+      const { sources } = data.get(region.id)!;
       for (const c of corrections) {
-        if (c.region !== region.id) continue;
-        if (c.add) members.add(c.id!); else members.delete(c.id!);
+        // in the rating for everyone, a correction of a Landesverband profile applies to its player
+        const p = c.region === region.id ? c.id! : c.region ? sources.get(`${c.region}:${c.id}`) : undefined;
+        if (p === undefined) continue;
+        if (c.add) members.add(p); else members.delete(p);
       }
       sets.set(region.id, members);
     }

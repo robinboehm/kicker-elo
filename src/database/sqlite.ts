@@ -464,6 +464,16 @@ export class KickerEloDatabase {
     return (this.db.prepare('SELECT license FROM player_licenses WHERE player_id = ?').get(playerId) as { license: string | null } | undefined)?.license ?? null;
   }
 
+  /** One rating for everyone: player id -> Landesverbände (region ids) the player is listed in. */
+  getPlayerRegions(): Map<number, string[]> {
+    const out = new Map<number, string[]>();
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'player_regions'").get()) return out;
+    for (const r of this.db.prepare('SELECT player_id AS id, region FROM player_regions').all() as { id: number; region: string }[]) {
+      out.set(r.id, [...(out.get(r.id) ?? []), r.region]);
+    }
+    return out;
+  }
+
   /** Deutschland-ELO: the player's profile in a Landesverband rating, if linked. */
   getNationalSource(playerId: number): { region: string; regionalId: number } | null {
     const t = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'national_sources'").get();

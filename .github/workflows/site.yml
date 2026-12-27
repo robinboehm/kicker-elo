@@ -32,7 +32,7 @@ env:
 jobs:
   site:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50 # about 16 min, plus 10 for the preview /gesamt/
     # one deployment at a time, so an older build never overwrites a newer one
     concurrency:
       group: site

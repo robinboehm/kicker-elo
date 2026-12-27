@@ -47,6 +47,13 @@ auf die alten Adressen.
 - Die Karte (`src/data/germany-map.json`) baut `scripts/build-map.mjs` aus Natural Earth
   (gemeinfrei). Nur neu bauen, wenn sich etwas an den Grenzen ändern soll.
 
+## Vorschau: eine Wertung für alle (`/gesamt/`)
+
+`gesamt` in `src/regions.ts` (`unified: true`, `hidden: true`): Deutschland-Rechnung mit allen
+Spieler:innen, auch ohne Spielernummer (docs/scraper.md). Der Filter „Landesverband“ nutzt
+dort die Tabelle `player_regions` und Wertungs-Ids (`/gesamt/?lv=berlin&gruppe=damen`). Die
+bisherigen Wertungen bleiben unverändert, bis der Betreiber entscheidet.
+
 ## Kategorien: Damen, Junioren, Senioren
 
 Filter „Alle Kategorien / Herren / Damen / Junioren / Senioren“ über der Rangliste (Herren = alle, die nicht als Damen erkannt sind)

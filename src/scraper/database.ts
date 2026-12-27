@@ -124,6 +124,16 @@ export class ScraperDatabase {
   constructor(sqlitePath: string, kLeague: number, kTournament: number) {
     this.k = { kLeague, kTournament };
     this.db = new Database(sqlitePath);
+    // reuse prepared statements: the helpers below prepare their SQL on every call, and the
+    // native memory of a million unreferenced statements is not seen by the garbage collector
+    // (13 GB for the rating of all players)
+    const prepare = this.db.prepare.bind(this.db);
+    const statements = new Map<string, Database.Statement>();
+    this.db.prepare = ((sql: string) => {
+      let s = statements.get(sql);
+      if (!s) statements.set(sql, (s = prepare(sql)));
+      return s;
+    }) as typeof this.db.prepare;
     this.db.pragma('journal_mode = DELETE');
     console.log(`Reading sqlite DB from ${sqlitePath}`);
     SCHEMA.forEach(sql => this.db.exec(sql));

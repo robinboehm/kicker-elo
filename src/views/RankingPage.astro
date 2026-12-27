@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { KickerEloDatabase } from '../database/sqlite';
 import { TELEGRAM_BOT, TELEGRAM_BOT_URL } from '../telegram';
 import { DEFAULT_ACTIVE_YEARS, activeSince, rankOf } from '../database/ranks';
-import { lvName, type Region } from '../regions';
+import { REGIONS, lvName, type Region } from '../regions';
 import { CATEGORIES, categoryMembers } from '../database/categories';
 
 interface Props { region: Region }
@@ -35,10 +35,15 @@ const extendedRanking = db.getRanking('combined')
 const firstYear = region.sinceYear ?? db.firstYear();
 // Deutschland: Landesverband from the license (national id = LV * 100000 + number)
 const lvOf = (id: number) => String(Math.floor(id / 100000)).padStart(2, '0');
-const lvs = region.national
+// one rating for everyone: the Landesverbände a player is listed in (e.lv = "berlin" or "niedersachsen,bremen")
+const playerRegions = region.unified ? db.getPlayerRegions() : new Map<number, string[]>();
+const lvs = region.unified
+  ? REGIONS.filter((r) => !r.national && extendedRanking.some((e) => playerRegions.get(e.player.id)?.includes(r.id))).map((r) => ({ lv: r.id, name: r.name }))
+  : region.national
   ? [...new Map(extendedRanking.map((e) => [lvOf(e.player.id), 0])).keys()].sort().map((lv) => ({ lv, name: lvName(lv) }))
   : [];
-if (region.national) extendedRanking.forEach((e: any) => { e.lv = lvOf(e.player.id); });
+if (region.unified) extendedRanking.forEach((e: any) => { const r = playerRegions.get(e.player.id); if (r) e.lv = r.join(','); });
+else if (region.national) extendedRanking.forEach((e: any) => { e.lv = lvOf(e.player.id); });
 // Damen / Junioren / Senioren (src/database/categories.ts): e.k = first letters, e.g. "ds"
 const members = categoryMembers(region);
 extendedRanking.forEach((e: any) => { const c = members.get(e.player.id); if (c) e.k = c.map((id) => id[0]).join(''); });
@@ -276,7 +281,7 @@ const initialRanking = withRanks(
           const lv = lvSelect ? lvSelect.value : '';
           const since = v === 'alle' ? -Infinity : Date.now() / 1000 - Number(v) * 365.25 * 86400;
           const group = groupSelect ? groupSelect.value : '';
-          return extendedRanking.filter(e => (e.lastPlayed || 0) >= since && (!lv || e.lv === lv) && (!group || (group === 'herren' ? !(e.k || '').includes('d') : (e.k || '').includes(group[0]))));
+          return extendedRanking.filter(e => (e.lastPlayed || 0) >= since && (!lv || (',' + (e.lv || '') + ',').includes(',' + lv + ',')) && (!group || (group === 'herren' ? !(e.k || '').includes('d') : (e.k || '').includes(group[0]))));
         }
         const periodStats = JSON.parse(document.getElementById('period-stats').textContent);
         function updateNote(n) {

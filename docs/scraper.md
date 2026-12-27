@@ -136,6 +136,30 @@ npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
 - Namen kommen bevorzugt aus der LV-Datenbank (dort greifen Löschwünsche), sonst aus
   Kickertool. Die Reihenfolge der `--region`-Angaben ist die Priorität.
 
+### Vorschau: eine Wertung für alle (`--all-players`, `/gesamt/`)
+
+```bash
+npx tsx src/scraper/national.ts db-gesamt.sqlite --cache de-cache.sqlite --no-fetch --all-players \
+  --region berlin:Berlin=db-tfvb.sqlite --region mtfv=db-mtfv.sqlite ...
+```
+
+Dieselbe Rechnung wie Deutschland, aber mit **allen** Spielen der Landesverbände, auch mit
+Spieler:innen ohne Spielernummer. Ziel: ein ELO-Wert je Person, Landesverband und Kategorie
+nur noch als Filter.
+
+- Ohne Nummer ist eine Person **je Verband** eine eigene Person; über Verbandsgrenzen wird
+  nicht über den Namen zusammengeführt (zu viele „Christian Müller“). Id:
+  `1e9 * (Position in REGIONS + 1) + Id im Verband` (`regionalPlayerId`), Berlin 108 →
+  1000000108. Lizenzen bleiben `LL*100000+NNNN`.
+- Aus Kickertool kommen die Spiele, in denen alle eine Nummer haben (wie bei Deutschland).
+  Spiele mit Personen ohne Nummer liefern die in die Verbände importierten Kickertool-Turniere
+  (`tfvbId < 0`); sie landen im selben Wettbewerb wie die übrigen Spiele des Turniers.
+- Tabelle `player_regions` (Spieler → Landesverband) für den Filter: mit Nummer nach dem
+  Präfix (`regionsOfLicense`; `08` → Niedersachsen, oder Bremen, wenn die Person in der
+  Bremer Datenbank steht), ohne Nummer der eigene Verband. App-Nummern (`42`) haben keinen.
+- `update.yml` baut sie nach Deutschland aus demselben Cache (`db-gesamt.sqlite.gz`, nur im
+  privaten Repo). Rund 1,25 Mio. Spiele, 18.000 Personen (Stand 12/2026).
+
 ## Bekannte Grenzen
 
 - Ältere Spiele vor etwa 2019 fehlen teils (wheeland hatte zusätzliche Quellen).

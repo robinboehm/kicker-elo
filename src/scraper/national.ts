@@ -27,7 +27,7 @@ import { Downloader } from './downloader.js';
 import { KICKERTOOL_API } from './kickertool.js';
 import { ScraperDatabase } from './database.js';
 import { CompetitionType } from '../types/database.js';
-import { regionById } from '../regions.js';
+import { REGIONS, regionById } from '../regions.js';
 
 const LICENSE = /^\d\d-\d{1,5}$/;
 
@@ -202,6 +202,13 @@ export const splitKtName = (name: string): [string, string] => {
 export const disciplineCompetitionName = (name: string, discipline: string, disciplineCount: number) =>
   discipline && !/^(Disziplin|Discipline) \d+$/i.test(discipline.trim()) ? `${name}: ${discipline.trim()}` : name;
 
+/** stable id below zero for a Kickertool tournament discipline */
+export function competitionKey(tournamentId: string, discipline: number): number {
+  let h = 2166136261;
+  for (const ch of `${tournamentId}|${discipline}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return -(1 + (h % 2_000_000_000));
+}
+
 /** Downloads new and changed tournaments of the DTFB calendar into the cache. */
 async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: number, upgradeMax: number) {
   const now = new Date();
@@ -249,6 +256,35 @@ const team = (t: string[]) => [...t].sort().join('+');
 /** order-free key of the two teams */
 const pairKey = (a: string[], b: string[]) => [team(a), team(b)].sort().join(' vs ');
 
+/**
+ * --all-players (one rating for everyone): a player without license is a person of one
+ * Landesverband only ("berlin:123"); never matched across Verbände by name.
+ */
+export const regionalKey = (region: string, id: number) => `${region}:${id}`;
+/** rating id of a player without license: 1e9 * (position in REGIONS + 1) + id in the Landesverband */
+export const regionalPlayerId = (region: string, id: number) => {
+  const i = REGIONS.findIndex((r) => r.id === region);
+  if (i < 0) throw new Error(`unknown region ${region}`);
+  return (i + 1) * 1_000_000_000 + id;
+};
+const playerIdOf = (key: string) => {
+  if (isLicense(key)) return licenseId(key);
+  const i = key.lastIndexOf(':');
+  return regionalPlayerId(key.slice(0, i), parseInt(key.slice(i + 1), 10));
+};
+
+/**
+ * Landesverbände of a licensed player: those whose prefixes hold the license's; if several
+ * do (08: Niedersachsen and Bremen), those whose database has the player, else the first.
+ */
+export function regionsOfLicense(license: string, presentIn: (region: string) => boolean,
+  prefixes: Record<string, string[]> = REGION_PREFIXES): string[] {
+  const candidates = Object.keys(prefixes).filter((r) => prefixes[r].includes(license.slice(0, 2)));
+  if (candidates.length <= 1) return candidates;
+  const present = candidates.filter(presentIn);
+  return present.length ? present : [candidates[0]];
+}
+
 const dayNumber = (d: number) => Date.UTC(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100) / 86400_000;
 
 async function main() {
@@ -258,11 +294,17 @@ async function main() {
     .option('--region <spec...>', 'Landesverband databases with player licenses (id=path or id:Name=path; Name defaults to the region name of src/regions.ts), in order of name priority', [])
     .option('--from-year <year>', 'first year of the DTFB calendar', '2025')
     .option('--no-fetch', 'only build from the cache')
+    .option('--all-players', 'one rating for everyone: also players without license (per Landesverband) and their games')
     .option('--upgrade-max <n>', 'tournaments of an older cache format to read again per run', '2500')
     .option('--delay <ms>', 'pause between HTTP requests', '200')
     .parse();
   const opts = program.opts();
   const out = program.args[0];
+  const allPlayers = !!opts.allPlayers;
+  /** --all-players: players without license -> name and Landesverband profile */
+  const unlicensed = new Map<string, { first: string; last: string }>();
+  /** licenses per Landesverband database (for the Landesverband filter) */
+  const licensesIn = new Map<string, Set<string>>();
 
   const cache = new Database(opts.cache);
   upgradeCache(cache);
@@ -301,6 +343,16 @@ async function main() {
     }
   }
   const ktGames = games.length;
+  /** --all-players: Kickertool tournament imported into a Landesverband (tfvbId < 0) -> its competition here */
+  const ktCompetition = new Map<number, string>();
+  if (allPlayers) {
+    for (const t of kt) {
+      const competition = t.page && !String(t.name).includes(t.page) ? `${t.name} (${t.page})` : String(t.name);
+      const disciplines: string[] = JSON.parse(t.disciplines ?? '[""]');
+      disciplines.forEach((d, i) => ktCompetition.set(competitionKey(t.id, i),
+        `kt:${t.id}:${i}\t${disciplineCompetitionName(competition, d, disciplines.length)}`));
+    }
+  }
 
   // ---- Landesverbände
   // players without license: by full name (see matchByName)
@@ -331,21 +383,32 @@ async function main() {
       .map(r => [r.player_id as number, r.license as string]));
     const named = byName.get(region) ?? new Map<number, string>();
     for (const [id, l] of named) lic.set(id, l);
-    for (const p of db.prepare('SELECT id, firstName, lastName FROM players').all() as any[]) {
+    const playerRows = db.prepare('SELECT id, firstName, lastName FROM players').all() as any[];
+    const firstPlayer = new Map<number, any>(playerRows.map((p) => [p.id, p]));
+    for (const p of playerRows) {
       const l = lic.get(p.id);
       if (!l || sourceOf.has(l)) continue; // the first region wins
       sourceOf.set(l, { region, id: p.id });
     }
+    licensesIn.set(region, new Set(lic.values()));
     const rows = db.prepare(`SELECT m.position, m.type AS mtype, m.score1, m.score2, m.p1, m.p2, m.p11, m.p22,
-        c.id AS cid, c.type, c.name, c.year, c.month, c.day
+        c.id AS cid, c.tfvbId, c.type, c.name, c.year, c.month, c.day
       FROM matches m JOIN competitions c ON c.id = m.competition_id
-      WHERE c.tfvbId >= 0 -- below zero: Kickertool tournaments, read here directly
+      ${allPlayers ? '' : 'WHERE c.tfvbId >= 0 -- below zero: Kickertool tournaments, read here directly'}
       ORDER BY c.year, c.month, c.day, c.id, m.position, m.id`).all() as any[];
     let n = 0;
     for (const r of rows) {
       const ids = r.mtype === 1 ? [r.p1, r.p2] : [r.p1, r.p11, r.p2, r.p22];
-      const ls = ids.map((id: number) => lic.get(id));
+      const ls = ids.map((id: number) => lic.get(id) ?? (allPlayers ? regionalKey(region, id) : undefined));
       if (ls.some((l: string | undefined) => !l)) continue;
+      // Kickertool tournament imported into the Landesverband: its games of licensed players only
+      // are read from the cache above; here only those with a player without license
+      if (r.tfvbId < 0 && (ls as string[]).every((l) => isLicense(l))) continue;
+      for (const [i, l] of (ls as string[]).entries()) {
+        if (isLicense(l) || unlicensed.has(l)) continue;
+        const p = firstPlayer.get(ids[i]);
+        unlicensed.set(l, { first: p?.firstName ?? '', last: p?.lastName ?? '' });
+      }
       const half = ls.length / 2;
       const a = ls.slice(0, half) as string[], b = ls.slice(half) as string[];
       const day = r.year * 10000 + r.month * 100 + r.day;
@@ -353,7 +416,8 @@ async function main() {
       const days = ktIndex.get(pairKey(a, b));
       const i = days ? days.findIndex(d => Math.abs(d - dayNumber(day)) <= 1) : -1;
       if (i >= 0) { days!.splice(i, 1); duplicates++; continue; }
-      games.push({ day, type: r.type, competition: `${region}:${r.cid}\t${regionName}: ${r.name}`, key: `${region}:${r.cid}`, a, b, s1: r.score1, s2: r.score2 });
+      const competition = (r.tfvbId < 0 && ktCompetition.get(r.tfvbId)) || `${region}:${r.cid}\t${regionName}: ${r.name}`;
+      games.push({ day, type: r.type, competition, key: `${region}:${r.cid}`, a, b, s1: r.score1, s2: r.score2 });
       n++;
     }
     console.log(`${region}: ${lic.size} players with license (${named.size} of them by name), ${n} games added`);
@@ -375,6 +439,9 @@ async function main() {
     }
     db.exec(`CREATE TABLE IF NOT EXISTS national_sources (
       player_id integer NOT NULL, region text NOT NULL, regional_id integer NOT NULL, primary key (player_id))`);
+    // Landesverbände a player is listed in (filter of the ranking)
+    db.exec(`CREATE TABLE IF NOT EXISTS player_regions (
+      player_id integer NOT NULL, region text NOT NULL, primary key (player_id, region))`);
     const used = new Set(games.flatMap(g => [...g.a, ...g.b]));
     const regionalName = new Map<string, string>();
     for (const spec of opts.region as string[]) {
@@ -390,7 +457,18 @@ async function main() {
       rdb.close();
     }
     for (const l of used) {
-      const id = licenseId(l);
+      const id = playerIdOf(l);
+      if (!isLicense(l)) {
+        const p = unlicensed.get(l)!;
+        const i = l.lastIndexOf(':');
+        db.addPlayer(id, p.first, p.last);
+        db.run('INSERT OR REPLACE INTO national_sources (player_id, region, regional_id) VALUES (?, ?, ?)', id, l.slice(0, i), parseInt(l.slice(i + 1), 10));
+        db.run('INSERT OR REPLACE INTO player_regions (player_id, region) VALUES (?, ?)', id, l.slice(0, i));
+        continue;
+      }
+      for (const r of regionsOfLicense(l, (region) => licensesIn.get(region)?.has(l) ?? false)) {
+        db.run('INSERT OR REPLACE INTO player_regions (player_id, region) VALUES (?, ?)', id, r);
+      }
       // names: the Landesverband's spelling (privacy requests are applied there), else Kickertool's newest
       const regional = regionalName.get(l);
       let first: string, last: string;
@@ -418,8 +496,8 @@ async function main() {
       }
       const pos = positions.get(cid) ?? 0;
       positions.set(cid, pos + 1);
-      if (g.a.length === 1) db.addSingleMatch(cid, pos, g.s1, g.s2, licenseId(g.a[0]), licenseId(g.b[0]));
-      else db.addDoubleMatch(cid, pos, g.s1, g.s2, licenseId(g.a[0]), licenseId(g.a[1]), licenseId(g.b[0]), licenseId(g.b[1]));
+      if (g.a.length === 1) db.addSingleMatch(cid, pos, g.s1, g.s2, playerIdOf(g.a[0]), playerIdOf(g.b[0]));
+      else db.addDoubleMatch(cid, pos, g.s1, g.s2, playerIdOf(g.a[0]), playerIdOf(g.a[1]), playerIdOf(g.b[0]), playerIdOf(g.b[1]));
     }
     console.log(`Built: ${comps.size} competitions, ${games.length} games (${ktGames} Kickertool, ${lvGames} Landesverbände, ${duplicates} duplicates skipped), ${used.size} players`);
   });

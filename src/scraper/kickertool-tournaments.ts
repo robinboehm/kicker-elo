@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { ScraperDatabase } from './database.js';
 import { CompetitionType } from '../types/database.js';
 import type { ScrapedCompetition } from './scrape-utils.js';
-import { CACHE_VERSION_GAMES, isLicense, splitKtName, disciplineCompetitionName, type CompactGame } from './national.js';
+import { CACHE_VERSION_GAMES, competitionKey, isLicense, splitKtName, disciplineCompetitionName, type CompactGame } from './national.js';
 
 export const FIRST_NEW_PLAYER_ID = 90_000_000;
 
@@ -83,12 +83,7 @@ export function readOrganizers(path: string): Map<string, string | null> {
   return out;
 }
 
-/** stable id below zero for a Kickertool tournament discipline */
-export function competitionKey(tournamentId: string, discipline: number): number {
-  let h = 2166136261;
-  for (const ch of `${tournamentId}|${discipline}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
-  return -(1 + (h % 2_000_000_000));
-}
+export { competitionKey };
 
 const fullKey = (name: string) => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const nameKey = (first: string, last: string) => fullKey(`${first} ${last}`);
