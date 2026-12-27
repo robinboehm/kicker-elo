@@ -794,12 +794,13 @@ const totalTournaments = db2Count;
       hideAll(tip);
       if (tip && e.target.closest('.info-tip-btn')) { if (tip.classList.contains('open') && !tip.dataset.hover) tip.classList.remove('open'); else show(tip); }
     });
-    document.addEventListener('mouseover', (e) => {
-      const tip = e.target.closest && e.target.closest('.info-tip');
+    // hover only with a mouse: a tap also sends mouse events, which would close it again at once
+    document.addEventListener('pointerover', (e) => {
+      const tip = e.pointerType === 'mouse' && e.target.closest && e.target.closest('.info-tip');
       if (tip && !tip.classList.contains('open')) { tip.dataset.hover = '1'; show(tip); }
     });
-    document.addEventListener('mouseout', (e) => {
-      const tip = e.target.closest && e.target.closest('.info-tip');
+    document.addEventListener('pointerout', (e) => {
+      const tip = e.pointerType === 'mouse' && e.target.closest && e.target.closest('.info-tip');
       if (tip && !tip.contains(e.relatedTarget)) { delete tip.dataset.hover; tip.classList.remove('open'); }
     });
     window.addEventListener('scroll', () => hideAll(null), { passive: true, capture: true });
