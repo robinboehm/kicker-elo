@@ -54,6 +54,12 @@ Spieler:innen, auch ohne Spielernummer (docs/scraper.md). Der Filter „Landesve
 dort die Tabelle `player_regions` und Wertungs-Ids (`/gesamt/?lv=berlin&gruppe=damen`). Die
 bisherigen Wertungen bleiben unverändert, bis der Betreiber entscheidet.
 
+## Nicht gewertete Spiele
+
+Spiele aus `unrated_matches` stehen auf der Spielerseite grau hinterlegt mit „nicht gewertet“
+und einem Info-i (Hover, Tippen auf dem Handy, Enter). Der Text erklärt den Grund je Wertung:
+Landesverband ohne Spielerprofil auf der Quelle, Deutschland ohne DTFB-Spielernummer.
+
 ## Kategorien: Damen, Junioren, Senioren
 
 Filter „Alle Kategorien / Herren / Damen / Junioren / Senioren“ über der Rangliste (Herren = alle, die nicht als Damen erkannt sind)

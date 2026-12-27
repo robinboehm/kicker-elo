@@ -116,7 +116,10 @@ npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
 - Wird bei jedem Lauf **komplett neu** gebaut. Quellen: alle beendeten Turniere des
   DTFB-Kalenders (Kickertool, im Cache gehalten) und alle LV-Datenbanken.
 - Personen werden über die **Spielernummer** zusammengeführt (docs/lizenznummern.md).
-  Gezählt werden nur Spiele, in denen **alle** Beteiligten eine Nummer haben.
+  Gezählt werden nur Spiele, in denen **alle** Beteiligten eine Nummer haben. Kickertool-Spiele
+  mit mindestens einer Person mit und einer ohne Nummer stehen als **nicht gewertet** in
+  `unrated_matches` (nur Anzeige; in der Vorschau `gesamt` nur, wenn das Turnier nicht schon
+  über einen Landesverband gezählt wird).
 - **Zuordnung über den Namen** (`matchByName`): Fehlt jemandem im Verband die Nummer,
   bekommt er die Nummer der einen Person in Deutschland mit genau diesem vollen Namen.
   Nicht bei mehreren Nummern zu dem Namen, nicht bei einem zweiten Profil gleichen

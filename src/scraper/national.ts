@@ -250,7 +250,11 @@ async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: 
   return failed;
 }
 
-interface Game { day: number; type: CompetitionType; competition: string; key: string; a: string[]; b: string[]; s1: number; s2: number }
+interface Game {
+  day: number; type: CompetitionType; competition: string; key: string; a: string[]; b: string[]; s1: number; s2: number;
+  /** shown, not rated (a player without license): names of a then b */
+  unrated?: string[];
+}
 
 const team = (t: string[]) => [...t].sort().join('+');
 /** order-free key of the two teams */
@@ -313,18 +317,21 @@ async function main() {
 
   const names = new Map<string, { name: string; day: number }>();
   const sourceOf = new Map<string, { region: string; id: number }>();
-  const games: Game[] = [];
+  let games: Game[] = [];
 
   // ---- Kickertool
   const kt = cache.prepare('SELECT id, day, name, page, games, names, disciplines FROM kickertool WHERE day > 0 ORDER BY day, id').all() as any[];
-  const ktIndex = new Map<string, number[]>(); // pairKey -> days, for de-duplication
+  const ktIndex = new Map<string, { day: number; t: string }[]>(); // pairKey -> days and tournaments, for de-duplication
+  /** Kickertool tournaments also in a Landesverband database: their unrated games are not shown again */
+  const ktInLv = new Set<string>();
   /** license -> DTFB categories in its newest Kickertool tournament (for src/database/categories.ts) */
   const dtfbCategories = new Map<string, { cats: string[]; day: number }>();
   for (const t of kt) {
-    // only games in which everyone has a license
-    const list = (JSON.parse(t.games) as CompactGame[]).filter(([a, b]) => [...a, ...b].every(isLicense));
+    // rated: games in which everyone has a license; the others with a licensed player are shown unrated
+    const list = (JSON.parse(t.games) as CompactGame[]).filter(([a, b]) => [...a, ...b].some(isLicense));
     if (list.length === 0) continue;
-    for (const [lic, name] of Object.entries(JSON.parse(t.names) as Record<string, string>)) {
+    const ktNames = JSON.parse(t.names) as Record<string, string>;
+    for (const [lic, name] of Object.entries(ktNames)) {
       if (!isLicense(lic)) continue;
       const cats = ktCategories(name);
       if (cats.length && t.day >= (dtfbCategories.get(lic)?.day ?? 0)) dtfbCategories.set(lic, { cats, day: t.day });
@@ -337,20 +344,23 @@ async function main() {
     for (const [a, b, r, d = 0] of list) {
       const [s1, s2] = r === 0.5 ? [1, 1] : r === 1 ? [1, 0] : [0, 1];
       const name = disciplineCompetitionName(competition, disciplines[d] ?? '', disciplines.length);
-      games.push({ day: t.day, type: CompetitionType.Tournament, competition: `kt:${t.id}:${d}\t${name}`, key: t.id, a, b, s1, s2 });
+      const rated = [...a, ...b].every(isLicense);
+      const unrated = rated ? undefined : [...a, ...b].map((x) => splitKtName(ktNames[x] ?? '').join(' ').trim() || '?');
+      games.push({ day: t.day, type: CompetitionType.Tournament, competition: `kt:${t.id}:${d}\t${name}`, key: t.id, a, b, s1, s2, unrated });
+      if (!rated) continue;
       const k = pairKey(a, b);
-      (ktIndex.get(k) ?? ktIndex.set(k, []).get(k)!).push(dayNumber(t.day));
+      (ktIndex.get(k) ?? ktIndex.set(k, []).get(k)!).push({ day: dayNumber(t.day), t: t.id });
     }
   }
-  const ktGames = games.length;
+  const ktGames = games.filter((g) => !g.unrated).length;
   /** --all-players: Kickertool tournament imported into a Landesverband (tfvbId < 0) -> its competition here */
-  const ktCompetition = new Map<number, string>();
+  const ktCompetition = new Map<number, { competition: string; t: string }>();
   if (allPlayers) {
     for (const t of kt) {
       const competition = t.page && !String(t.name).includes(t.page) ? `${t.name} (${t.page})` : String(t.name);
       const disciplines: string[] = JSON.parse(t.disciplines ?? '[""]');
       disciplines.forEach((d, i) => ktCompetition.set(competitionKey(t.id, i),
-        `kt:${t.id}:${i}\t${disciplineCompetitionName(competition, d, disciplines.length)}`));
+        { competition: `kt:${t.id}:${i}\t${disciplineCompetitionName(competition, d, disciplines.length)}`, t: t.id }));
     }
   }
 
@@ -414,9 +424,11 @@ async function main() {
       const day = r.year * 10000 + r.month * 100 + r.day;
       // already counted from a Kickertool tournament?
       const days = ktIndex.get(pairKey(a, b));
-      const i = days ? days.findIndex(d => Math.abs(d - dayNumber(day)) <= 1) : -1;
-      if (i >= 0) { days!.splice(i, 1); duplicates++; continue; }
-      const competition = (r.tfvbId < 0 && ktCompetition.get(r.tfvbId)) || `${region}:${r.cid}\t${regionName}: ${r.name}`;
+      const i = days ? days.findIndex(d => Math.abs(d.day - dayNumber(day)) <= 1) : -1;
+      if (i >= 0) { ktInLv.add(days![i].t); days!.splice(i, 1); duplicates++; continue; }
+      const imported = r.tfvbId < 0 ? ktCompetition.get(r.tfvbId) : undefined;
+      if (imported) ktInLv.add(imported.t);
+      const competition = imported?.competition ?? `${region}:${r.cid}\t${regionName}: ${r.name}`;
       games.push({ day, type: r.type, competition, key: `${region}:${r.cid}`, a, b, s1: r.score1, s2: r.score2 });
       n++;
     }
@@ -442,7 +454,9 @@ async function main() {
     // Landesverbände a player is listed in (filter of the ranking)
     db.exec(`CREATE TABLE IF NOT EXISTS player_regions (
       player_id integer NOT NULL, region text NOT NULL, primary key (player_id, region))`);
-    const used = new Set(games.flatMap(g => [...g.a, ...g.b]));
+    // the rating for everyone counts the games of an imported tournament: not shown again unrated
+    if (allPlayers) games = games.filter((g) => !g.unrated || !ktInLv.has(g.key));
+    const used = new Set(games.flatMap(g => (g.unrated ? [] : [...g.a, ...g.b])));
     const regionalName = new Map<string, string>();
     for (const spec of opts.region as string[]) {
       const [regionSpec, path] = spec.split('=');
@@ -486,6 +500,8 @@ async function main() {
     games.sort((x, y) => x.day - y.day); // stable: keeps the order within a day
     const comps = new Map<string, number>();
     const positions = new Map<number, number>();
+    const unratedOf = new Map<number, { position: number; score1: number; score2: number; playerIds: number[]; names: string[] }[]>();
+    let unratedCount = 0;
     for (const g of games) {
       let cid = comps.get(g.competition);
       if (cid == null) {
@@ -495,11 +511,21 @@ async function main() {
         comps.set(g.competition, cid);
       }
       const pos = positions.get(cid) ?? 0;
+      if (g.unrated) {
+        // between the rated games around it: position of the last rated game + a fraction
+        const list = unratedOf.get(cid) ?? unratedOf.set(cid, []).get(cid)!;
+        const since = list.filter((u) => u.position > pos - 1).length;
+        const ids = [...g.a, ...g.b].map((x) => (isLicense(x) && used.has(x) ? playerIdOf(x) : 0));
+        list.push({ position: pos - 1 + (since + 1) / 1_000_000, score1: g.s1, score2: g.s2, playerIds: ids, names: g.unrated });
+        unratedCount++;
+        continue;
+      }
       positions.set(cid, pos + 1);
       if (g.a.length === 1) db.addSingleMatch(cid, pos, g.s1, g.s2, playerIdOf(g.a[0]), playerIdOf(g.b[0]));
       else db.addDoubleMatch(cid, pos, g.s1, g.s2, playerIdOf(g.a[0]), playerIdOf(g.a[1]), playerIdOf(g.b[0]), playerIdOf(g.b[1]));
     }
-    console.log(`Built: ${comps.size} competitions, ${games.length} games (${ktGames} Kickertool, ${lvGames} Landesverbände, ${duplicates} duplicates skipped), ${used.size} players`);
+    for (const [cid, list] of unratedOf) db.setUnratedMatches(cid, list);
+    console.log(`Built: ${comps.size} competitions, ${games.length - unratedCount} games, ${unratedCount} shown unrated (${ktGames} Kickertool, ${lvGames} Landesverbände, ${duplicates} duplicates skipped), ${used.size} players`);
   });
   db.recompute();
   db.close();

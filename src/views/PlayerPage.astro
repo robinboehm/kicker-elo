@@ -142,6 +142,17 @@ db3.close();
 allMatches.push(...unratedMatches);
 const yearAgo = Math.floor(Date.now() / 1000) - 365 * 24 * 60 * 60;
 const recentMatches = matchesLast12Months + unratedMatches.filter((m) => m.unixTimestamp >= yearAgo).length;
+// games shown but not counted for the ELO: why (info "i", hover or tap)
+const missing = region.national ? 'ohne DTFB-Spielernummer' : `ohne Spielerprofil auf ${region.source}`;
+const unratedReason = region.unified
+  ? 'Nicht gewertet: Mindestens eine Person in diesem Spiel hat keine DTFB-Spielernummer, und das Turnier ist keines der Turniere, die in die Landesverbände übernommen werden (Challenger, Mini-Challenger, Landesmeisterschaften). Ohne Nummer lässt sich die Person nicht sicher zuordnen.'
+  : region.national
+  ? 'Nicht gewertet: Mindestens eine Person in diesem Spiel hat keine DTFB-Spielernummer. Die Deutschland-Wertung zählt nur Spiele, in denen alle eine Nummer haben, weil Personen ohne Nummer nicht sicher zugeordnet werden können.'
+  : `Nicht gewertet: Mindestens eine Person in diesem Spiel hat kein Spielerprofil auf ${region.source}. Ohne Profil lässt sich die Person nicht sicher zuordnen, deshalb zählt das Spiel nicht für die ELO.`;
+const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+/** label "nicht gewertet" with an info "i": the reason on hover, focus or tap (see the script below) */
+const unratedLabel = (reason: string) =>
+  `<span class="text-xs text-gray-500 whitespace-nowrap">nicht gewertet</span><span class="info-tip"><button type="button" class="info-tip-btn" aria-label="Warum nicht gewertet?">i</button><span role="tooltip" class="info-tip-text">${escHtml(reason)}</span></span>`;
 
 // Berechne Statistiken aus allen Matches
 const totalMatches = allMatches.length;
@@ -254,7 +265,7 @@ const totalTournaments = db2Count;
       </div>
       {unratedMatches.length > 0 && (
         <p class="mt-3 text-xs text-gray-500">
-          Davon {unratedMatches.length} Turnierspiele ohne ELO-Wertung (mit oder gegen Spieler:innen ohne Profil auf {region.source}).
+          Davon {unratedMatches.length} Turnierspiele ohne ELO-Wertung (mit oder gegen Spieler:innen {missing}).
         </p>
       )}
       {rank && (
@@ -479,12 +490,12 @@ const totalTournaments = db2Count;
                     }
                     
                     return (
-                      <tr class={won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}>
+                      <tr class={match.unrated ? 'bg-gray-50' : won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}>
                         <td class="px-2 py-2 sm:px-4 sm:py-3 text-sm text-gray-900">
                           <div>
                             {match.type === 2 && partnerInfo.name && (
                               <div class="text-xs text-blue-600 mb-1">
-                                mit {partnerInfo.id ? <a href={`${base}/players/${partnerInfo.id}/`} class="hover:underline font-medium">{partnerInfo.name}</a> : <span class="font-medium" title={`ohne Spielerprofil auf ${region.source}`}>{partnerInfo.name}</span>}
+                                mit {partnerInfo.id ? <a href={`${base}/players/${partnerInfo.id}/`} class="hover:underline font-medium">{partnerInfo.name}</a> : <span class="font-medium" title={missing}>{partnerInfo.name}</span>}
                               </div>
                             )}
                             <div class="flex flex-wrap gap-1">
@@ -496,7 +507,7 @@ const totalTournaments = db2Count;
                                       {opponent.name}
                                     </a>
                                   ) : (
-                                    <span class="text-gray-900 font-medium" title={`ohne Spielerprofil auf ${region.source}`}>{opponent.name}</span>
+                                    <span class="text-gray-900 font-medium" title={missing}>{opponent.name}</span>
                                   )}
                                   {opponent.elo != null && <span class="text-xs text-gray-500 ml-1 whitespace-nowrap" title="ELO (Kombi) vor dem Spiel">({Math.round(opponent.elo)})</span>}
                                   {idx < opponentInfo.length - 1 && <span class="text-gray-500 mx-1">/</span>}
@@ -529,7 +540,7 @@ const totalTournaments = db2Count;
                               </div>
                             </div>
                           ) : match.unrated ? (
-                            <div class="text-xs text-gray-500" title={`Gegner:in oder Partner:in ohne Profil auf ${region.source}: zählt nicht für die ELO`}>ohne Wertung</div>
+                            <div class="flex items-center" set:html={unratedLabel(unratedReason)} />
                           ) : (
                             <div class="text-gray-400">-</div>
                           )}
@@ -678,7 +689,7 @@ const totalTournaments = db2Count;
   </script>
 
   <!-- Load All Functionality: older competitions come from /players/<id>/history.json -->
-  <script is:inline define:vars={{ playerId: parseInt(id!), totalTournaments, rendered: initialGroupedMatches.length, base, source: region.source }}>
+  <script is:inline define:vars={{ playerId: parseInt(id!), totalTournaments, rendered: initialGroupedMatches.length, base, source: region.source, missing, unratedHtml: unratedLabel(unratedReason) }}>
     document.addEventListener('DOMContentLoaded', function() {
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const loadAllBtn = document.getElementById('load-all-btn');
@@ -707,7 +718,7 @@ const totalTournaments = db2Count;
       });
 
       const link = (names, id, cls) => Number(id) < 0
-        ? `<span class="${cls.replace(/hover:\S+/g, '')}" title="ohne Spielerprofil auf ${esc(source)}">${esc(names[id] || 'Unknown')}</span>`
+        ? `<span class="${cls.replace(/hover:\S+/g, '')}" title="${esc(missing)}">${esc(names[id] || 'Unknown')}</span>`
         : `<a href="${base}/players/${Number(id)}/" class="${cls}">${esc(names[id] || 'Unknown')}</a>`;
       const signed = n => (n > 0 ? '+' : '') + n;
       const tone = n => (n > 0 ? 'text-green-600' : n < 0 ? 'text-red-600' : 'text-gray-500');
@@ -742,7 +753,7 @@ const totalTournaments = db2Count;
           for (const [type, own, opp, partner, opponents, rating, change, unrated, elos] of matches) {
             const won = own > opp, lost = own < opp;
             html += `
-                    <tr class="${won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}">
+                    <tr class="${unrated ? 'bg-gray-50' : won ? 'bg-green-50' : lost ? 'bg-red-50' : 'bg-yellow-50'}">
                       <td class="px-2 py-2 sm:px-4 sm:py-3 text-sm text-gray-900">
                         ${type === 2 && partner != null ? `<div class="text-xs text-blue-600 mb-1">mit ${link(names, partner, 'hover:underline font-medium')}</div>` : ''}
                         <div class="flex flex-wrap gap-1"><span class="text-gray-600">vs.</span>
@@ -755,7 +766,7 @@ const totalTournaments = db2Count;
                         </span>
                       </td>
                       <td class="px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap text-sm">
-                        ${rating != null ? `<div class="font-medium text-gray-900">${rating}</div><div class="text-xs ${tone(change)}">${signed(change)}</div>` : unrated ? `<div class="text-xs text-gray-500" title="Gegner:in oder Partner:in ohne Profil auf ${esc(source)}: zählt nicht für die ELO">ohne Wertung</div>` : '<div class="text-gray-400">-</div>'}
+                        ${rating != null ? `<div class="font-medium text-gray-900">${rating}</div><div class="text-xs ${tone(change)}">${signed(change)}</div>` : unrated ? `<div class="flex items-center">${unratedHtml}</div>` : '<div class="text-gray-400">-</div>'}
                       </td>
                       <td class="hidden sm:table-cell px-2 py-2 sm:px-4 sm:py-3 whitespace-nowrap text-sm text-gray-500">${type === 1 ? 'Einzel' : 'Doppel'}</td>
                     </tr>`;
@@ -766,4 +777,45 @@ const totalTournaments = db2Count;
       }
     });
   </script>
+  <script is:inline>
+    // info "i": shown on hover, tap (touch screens) and Enter; fixed to the window, so the
+    // scrolling table does not cut it off; a tap elsewhere or scrolling closes it
+    const place = (tip) => {
+      const b = tip.querySelector('.info-tip-btn').getBoundingClientRect();
+      const t = tip.querySelector('.info-tip-text');
+      const w = t.offsetWidth, h = t.offsetHeight;
+      t.style.left = Math.max(8, Math.min(b.right - w + 8, window.innerWidth - w - 8)) + 'px';
+      t.style.top = (b.bottom + 6 + h > window.innerHeight && b.top - 6 - h > 0 ? b.top - 6 - h : b.bottom + 6) + 'px';
+    };
+    const show = (tip) => { tip.classList.add('open'); place(tip); };
+    const hideAll = (except) => document.querySelectorAll('.info-tip.open').forEach((t) => { if (t !== except) t.classList.remove('open'); });
+    document.addEventListener('click', (e) => {
+      const tip = e.target.closest && e.target.closest('.info-tip');
+      hideAll(tip);
+      if (tip && e.target.closest('.info-tip-btn')) { if (tip.classList.contains('open') && !tip.dataset.hover) tip.classList.remove('open'); else show(tip); }
+    });
+    document.addEventListener('mouseover', (e) => {
+      const tip = e.target.closest && e.target.closest('.info-tip');
+      if (tip && !tip.classList.contains('open')) { tip.dataset.hover = '1'; show(tip); }
+    });
+    document.addEventListener('mouseout', (e) => {
+      const tip = e.target.closest && e.target.closest('.info-tip');
+      if (tip && !tip.contains(e.relatedTarget)) { delete tip.dataset.hover; tip.classList.remove('open'); }
+    });
+    window.addEventListener('scroll', () => hideAll(null), { passive: true, capture: true });
+  </script>
+  <style is:global>
+    .info-tip { position: relative; display: inline-flex; margin-left: 0.25rem; }
+    .info-tip-btn {
+      width: 1rem; height: 1rem; border-radius: 9999px; border: 1px solid #9ca3af; color: #6b7280;
+      font-size: 0.625rem; line-height: 1; font-weight: 600; font-style: italic; font-family: Georgia, serif;
+      display: inline-flex; align-items: center; justify-content: center; cursor: help; background: #fff;
+    }
+    .info-tip-text {
+      display: none; position: fixed; z-index: 50; width: 15rem; max-width: calc(100vw - 16px);
+      white-space: normal; padding: 0.5rem 0.625rem; border-radius: 0.375rem; background: #1f2937; color: #f9fafb;
+      font-size: 0.75rem; line-height: 1.35; font-weight: 400; text-align: left; box-shadow: 0 4px 12px rgba(0,0,0,.2);
+    }
+    .info-tip.open .info-tip-text { display: block; }
+  </style>
 </Layout>
