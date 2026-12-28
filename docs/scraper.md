@@ -120,6 +120,10 @@ npx tsx src/scraper/national.ts db-de.sqlite --cache de-cache.sqlite \
   mit mindestens einer Person mit und einer ohne Nummer stehen als **nicht gewertet** in
   `unrated_matches` (nur Anzeige; in der Vorschau `gesamt` nur, wenn das Turnier nicht schon
   über einen Landesverband gezählt wird).
+- In der Vorschau `gesamt` kommen dazu die nicht gewerteten Spiele der Landesverbände (Person
+  ohne Spielerprofil dort, nur Name), an ihrer Stelle zwischen den gewerteten Spielen. Steht
+  dasselbe Spiel (gleiche Namen, ±1 Tag) in Kickertool gewertet, bleibt es weg; steht es dort
+  nicht gewertet, wird es nur aus dem Landesverband gezeigt.
 - **Zuordnung über den Namen** (`matchByName`): Fehlt jemandem im Verband die Nummer,
   bekommt er die Nummer der einen Person in Deutschland mit genau diesem vollen Namen.
   Nicht bei mehreren Nummern zu dem Namen, nicht bei einem zweiten Profil gleichen

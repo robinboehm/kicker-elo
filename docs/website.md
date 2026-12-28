@@ -58,7 +58,8 @@ bisherigen Wertungen bleiben unverändert, bis der Betreiber entscheidet.
 
 Spiele aus `unrated_matches` stehen auf der Spielerseite grau hinterlegt mit „nicht gewertet“
 und einem Info-i (Hover, Tippen auf dem Handy, Enter). Der Text erklärt den Grund je Wertung:
-Landesverband ohne Spielerprofil auf der Quelle, Deutschland ohne DTFB-Spielernummer.
+Landesverband ohne Spielerprofil auf der Quelle, Deutschland ohne DTFB-Spielernummer, Vorschau `/gesamt/` beides (dort stehen alle Spiele aus
+Kickertool und den Landesverbänden).
 
 ## Kategorien: Damen, Junioren, Senioren
 

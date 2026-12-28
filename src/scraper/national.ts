@@ -24,7 +24,7 @@ import { existsSync, renameSync, rmSync } from 'node:fs';
 import { Command } from 'commander';
 import Database from 'better-sqlite3';
 import { Downloader } from './downloader.js';
-import { KICKERTOOL_API } from './kickertool.js';
+import { KICKERTOOL_API, normName } from './kickertool.js';
 import { ScraperDatabase } from './database.js';
 import { CompetitionType } from '../types/database.js';
 import { REGIONS, regionById } from '../regions.js';
@@ -257,6 +257,8 @@ interface Game {
 }
 
 const team = (t: string[]) => [...t].sort().join('+');
+/** order-free key of the two teams by their names (unrated games of a Landesverband have names only) */
+export const namePairKey = (a: string[], b: string[]) => pairKey(a.map(normName), b.map(normName));
 /** order-free key of the two teams */
 const pairKey = (a: string[], b: string[]) => [team(a), team(b)].sort().join(' vs ');
 
@@ -324,6 +326,8 @@ async function main() {
   const ktIndex = new Map<string, { day: number; t: string }[]>(); // pairKey -> days and tournaments, for de-duplication
   /** Kickertool tournaments also in a Landesverband database: their unrated games are not shown again */
   const ktInLv = new Set<string>();
+  /** --all-players: name pair key -> Kickertool games (to skip unrated Landesverband games counted or shown from Kickertool) */
+  const ktByName = new Map<string, { day: number; t: string; rated: boolean }[]>();
   /** license -> DTFB categories in its newest Kickertool tournament (for src/database/categories.ts) */
   const dtfbCategories = new Map<string, { cats: string[]; day: number }>();
   for (const t of kt) {
@@ -347,6 +351,11 @@ async function main() {
       const rated = [...a, ...b].every(isLicense);
       const unrated = rated ? undefined : [...a, ...b].map((x) => splitKtName(ktNames[x] ?? '').join(' ').trim() || '?');
       games.push({ day: t.day, type: CompetitionType.Tournament, competition: `kt:${t.id}:${d}\t${name}`, key: t.id, a, b, s1, s2, unrated });
+      if (allPlayers) {
+        const nm = (x: string) => splitKtName(ktNames[x] ?? '').join(' ');
+        const nk = namePairKey(a.map(nm), b.map(nm));
+        (ktByName.get(nk) ?? ktByName.set(nk, []).get(nk)!).push({ day: dayNumber(t.day), t: t.id, rated });
+      }
       if (!rated) continue;
       const k = pairKey(a, b);
       (ktIndex.get(k) ?? ktIndex.set(k, []).get(k)!).push({ day: dayNumber(t.day), t: t.id });
@@ -406,8 +415,40 @@ async function main() {
       FROM matches m JOIN competitions c ON c.id = m.competition_id
       ${allPlayers ? '' : 'WHERE c.tfvbId >= 0 -- below zero: Kickertool tournaments, read here directly'}
       ORDER BY c.year, c.month, c.day, c.id, m.position, m.id`).all() as any[];
-    let n = 0;
+    // --all-players: also the games the Landesverband shows unrated (a player without profile there),
+    // shown unrated here too, in their place between the rated games
+    if (allPlayers && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'unrated_matches'").get()) {
+      const order = (r: any) => [r.year * 10000 + r.month * 100 + r.day, r.cid, r.position];
+      rows.push(...(db.prepare(`SELECT m.position, m.type AS mtype, m.score1, m.score2, m.p1, m.p2, m.p11, m.p22,
+          m.n1, m.n2, m.n11, m.n22, 1 AS unrated, c.id AS cid, c.tfvbId, c.type, c.name, c.year, c.month, c.day
+        FROM unrated_matches m JOIN competitions c ON c.id = m.competition_id`).all() as any[]));
+      rows.sort((x, y) => { const a = order(x), b = order(y); return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; });
+    }
+    let n = 0, shownUnrated = 0, unratedCounted = 0;
     for (const r of rows) {
+      if (r.unrated) {
+        const ids: number[] = r.mtype === 1 ? [r.p1, r.p2] : [r.p1, r.p11, r.p2, r.p22];
+        const shown: string[] = (r.mtype === 1 ? [r.n1, r.n2] : [r.n1, r.n11, r.n2, r.n22]).map((x: string | null) => x ?? '?');
+        // players with a profile in the Landesverband; '' = only a name
+        const ls = ids.map((id) => (id ? lic.get(id) ?? regionalKey(region, id) : ''));
+        const half = ls.length / 2;
+        const day = r.year * 10000 + r.month * 100 + r.day;
+        // the same game from Kickertool: rated there -> already counted; unrated there -> shown from here only
+        const nk = namePairKey(shown.slice(0, half), shown.slice(half));
+        const kts = ktByName.get(nk);
+        const k = kts ? kts.findIndex((d) => Math.abs(d.day - dayNumber(day)) <= 1) : -1;
+        if (k >= 0) {
+          const [hit] = kts!.splice(k, 1);
+          if (hit.rated) { unratedCounted++; continue; }
+          ktInLv.add(hit.t);
+        }
+        const imported = r.tfvbId < 0 ? ktCompetition.get(r.tfvbId) : undefined;
+        const competition = imported?.competition ?? `${region}:${r.cid}\t${regionName}: ${r.name}`;
+        games.push({ day, type: r.type, competition, key: `${region}:${r.cid}`, a: ls.slice(0, half), b: ls.slice(half),
+          s1: r.score1, s2: r.score2, unrated: shown });
+        shownUnrated++;
+        continue;
+      }
       const ids = r.mtype === 1 ? [r.p1, r.p2] : [r.p1, r.p11, r.p2, r.p22];
       const ls = ids.map((id: number) => lic.get(id) ?? (allPlayers ? regionalKey(region, id) : undefined));
       if (ls.some((l: string | undefined) => !l)) continue;
@@ -432,7 +473,8 @@ async function main() {
       games.push({ day, type: r.type, competition, key: `${region}:${r.cid}`, a, b, s1: r.score1, s2: r.score2 });
       n++;
     }
-    console.log(`${region}: ${lic.size} players with license (${named.size} of them by name), ${n} games added`);
+    console.log(`${region}: ${lic.size} players with license (${named.size} of them by name), ${n} games added` +
+      (allPlayers ? `, ${shownUnrated} shown unrated (${unratedCounted} rated from Kickertool)` : ''));
     lvGames += n;
     db.close();
   }
@@ -503,6 +545,8 @@ async function main() {
     const unratedOf = new Map<number, { position: number; score1: number; score2: number; playerIds: number[]; names: string[] }[]>();
     let unratedCount = 0;
     for (const g of games) {
+      // unrated and nobody with a profile here: shown nowhere
+      if (g.unrated && ![...g.a, ...g.b].some((x) => used.has(x))) continue;
       let cid = comps.get(g.competition);
       if (cid == null) {
         const name = g.competition.split('\t')[1];
@@ -515,7 +559,7 @@ async function main() {
         // between the rated games around it: position of the last rated game + a fraction
         const list = unratedOf.get(cid) ?? unratedOf.set(cid, []).get(cid)!;
         const since = list.filter((u) => u.position > pos - 1).length;
-        const ids = [...g.a, ...g.b].map((x) => (isLicense(x) && used.has(x) ? playerIdOf(x) : 0));
+        const ids = [...g.a, ...g.b].map((x) => (used.has(x) ? playerIdOf(x) : 0));
         list.push({ position: pos - 1 + (since + 1) / 1_000_000, score1: g.s1, score2: g.s2, playerIds: ids, names: g.unrated });
         unratedCount++;
         continue;
@@ -525,7 +569,7 @@ async function main() {
       else db.addDoubleMatch(cid, pos, g.s1, g.s2, playerIdOf(g.a[0]), playerIdOf(g.a[1]), playerIdOf(g.b[0]), playerIdOf(g.b[1]));
     }
     for (const [cid, list] of unratedOf) db.setUnratedMatches(cid, list);
-    console.log(`Built: ${comps.size} competitions, ${games.length - unratedCount} games, ${unratedCount} shown unrated (${ktGames} Kickertool, ${lvGames} Landesverbände, ${duplicates} duplicates skipped), ${used.size} players`);
+    console.log(`Built: ${comps.size} competitions, ${games.filter((g) => !g.unrated).length} games, ${unratedCount} shown unrated (${ktGames} Kickertool, ${lvGames} Landesverbände, ${duplicates} duplicates skipped), ${used.size} players`);
   });
   db.recompute();
   db.close();

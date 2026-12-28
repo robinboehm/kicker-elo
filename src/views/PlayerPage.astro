@@ -145,7 +145,7 @@ const recentMatches = matchesLast12Months + unratedMatches.filter((m) => m.unixT
 // games shown but not counted for the ELO: why (info "i", hover or tap)
 const missing = region.national ? 'ohne DTFB-Spielernummer' : `ohne Spielerprofil auf ${region.source}`;
 const unratedReason = region.unified
-  ? 'Nicht gewertet: Mindestens eine Person in diesem Spiel hat keine DTFB-Spielernummer, und das Turnier ist keines der Turniere, die in die Landesverbände übernommen werden (Challenger, Mini-Challenger, Landesmeisterschaften). Ohne Nummer lässt sich die Person nicht sicher zuordnen.'
+  ? 'Nicht gewertet: Mindestens eine Person in diesem Spiel ist nicht sicher zuzuordnen. Entweder hat sie beim Landesverband kein Spielerprofil (dort steht nur ihr Name), oder sie hat keine DTFB-Spielernummer und das Turnier ist keines der Turniere, die in die Landesverbände übernommen werden (Challenger, Mini-Challenger, Landesmeisterschaften).'
   : region.national
   ? 'Nicht gewertet: Mindestens eine Person in diesem Spiel hat keine DTFB-Spielernummer. Die Deutschland-Wertung zählt nur Spiele, in denen alle eine Nummer haben, weil Personen ohne Nummer nicht sicher zugeordnet werden können.'
   : `Nicht gewertet: Mindestens eine Person in diesem Spiel hat kein Spielerprofil auf ${region.source}. Ohne Profil lässt sich die Person nicht sicher zuordnen, deshalb zählt das Spiel nicht für die ELO.`;
