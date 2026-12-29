@@ -7,10 +7,14 @@ import Database from 'better-sqlite3';
  *   /players/<id>/history.json  full match history (see player-history.ts)
  * Meant for bots/agents, e.g. the Telegram bot in n8n.
  */
-const SITE = 'https://elo.tfcb.de/berlin';
+import { MAIN_REGION } from '../regions';
 
-export function openReadonly() {
-  return new Database('./db-tfvb.sqlite', { readonly: true, fileMustExist: true });
+/** links in the bot data: the one rating, or Berlin (its old pages forward) */
+const siteOf = (db: Database.Database) => `https://elo.tfcb.de${db.name.endsWith(MAIN_REGION.db.replace(/^\.\//, '')) ? MAIN_REGION.base : '/berlin'}`;
+
+/** Berlin (the bot until it moves to the one rating), or the database given */
+export function openReadonly(path = './db-tfvb.sqlite') {
+  return new Database(path, { readonly: true, fileMustExist: true });
 }
 
 export function ranking(db: Database.Database) {
@@ -29,7 +33,7 @@ export function ranking(db: Database.Database) {
     .map((r, i) => ({
       rank: i + 1, id: r.id, name: r.name,
       combined: Math.round(r.combined), single: Math.round(r.single), double: Math.round(r.double),
-      matches: r.matches, matchesLast12Months: r.matches12m, url: `${SITE}/players/${r.id}/`,
+      matches: r.matches, matchesLast12Months: r.matches12m, url: `${siteOf(db)}/players/${r.id}/`,
     }));
 }
 
@@ -79,7 +83,7 @@ export function playerApi(db: Database.Database, id: number, rank: Map<number, n
 
   const date = (r: any) => `${r.year}-${String(r.month).padStart(2, '0')}-${String(r.day).padStart(2, '0')}`;
   return {
-    id, name: p.name, url: `${SITE}/players/${id}/`, rank: rank.get(id) ?? null,
+    id, name: p.name, url: `${siteOf(db)}/players/${id}/`, rank: rank.get(id) ?? null,
     elo: { combined: Math.round(p.combined), single: Math.round(p.single), double: Math.round(p.double) },
     stats: {
       matches: res.matches, singles: res.singles, doubles: res.doubles, wins: res.wins, losses: res.losses,
@@ -90,6 +94,6 @@ export function playerApi(db: Database.Database, id: number, rank: Map<number, n
     // eloDelta: ELO the player gained (+) or lost (-) in all matches against / together with that person
     opponents,
     partners,
-    history: `${SITE}/players/${id}/history.json`,
+    history: `${siteOf(db)}/players/${id}/history.json`,
   };
 }

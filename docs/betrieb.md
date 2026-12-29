@@ -42,8 +42,10 @@ Eingaben von `update.yml`: `refresh_days` (45), `tournament_seasons` (Berlin, `2
 
 Der Bot (`src/telegram.ts`) läuft in n8n, nicht in diesem Repo; dort liegen auch die Abos.
 n8n liest `https://elo.tfcb.de/changes.json`, `/players.json` und `/api/players/<id>.json`.
-Das gibt es bisher **nur für Berlin** (`telegram: true` in `src/regions.ts`). Für weitere
-Wertungen braucht es Bot-Daten je Wertung und eine Änderung in n8n.
+Das gibt es bisher **nur für Berlin** (aus `db-tfvb.sqlite`). Für die eine Wertung braucht der
+Bot dieselben Daten aus `db-gesamt.sqlite` und eine Änderung in n8n; die Abos (Berliner Ids)
+werden mit `/api/berlin-ids.json` auf die neuen Ids umgeschrieben. Bis dahin zeigt die Seite
+Telegram nur für Berlin (docs/website.md).
 
 ## Fehlerbilder
 

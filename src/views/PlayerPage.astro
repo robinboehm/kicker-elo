@@ -5,7 +5,7 @@ import { combinedRanks } from '../database/ranks';
 import { shapeIndices } from '../database/downsample';
 import { CURRENT_WRAPPED_YEAR, wrappedData } from '../database/wrapped';
 import { telegramFollowUrl } from '../telegram';
-import { APP_PREFIXES, builtRegions, regionById, REGIONS, lvName, type Region } from '../regions';
+import { APP_PREFIXES, BERLIN, builtRegions, regionById, REGIONS, lvName, lvRankingUrl, type Region } from '../regions';
 
 const MAX_CHART_POINTS = 100;
 
@@ -48,6 +48,10 @@ const linked = (() => {
   const [lv, nr] = license.split('-');
   return { name: de.name, url: `${de.base}/players/${parseInt(lv, 10) * 100000 + parseInt(nr, 10)}/` };
 })();
+// the one rating: the Landesverbände the player is listed in (links to the filtered ranking)
+const verbaende = region.unified ? db.getRegionsOf(parseInt(id!)).map(regionById).filter((r): r is Region => !!r && !r.hidden) : [];
+// the Telegram bot knows only Berlin until it moves to the one rating
+const telegram = region.telegram && (!region.unified || verbaende.includes(BERLIN));
 const peaks = db.getPlayerPeaks(parseInt(id!));
 const monthYear = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
@@ -182,14 +186,15 @@ const totalTournaments = db2Count;
       <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
         👤 {player.firstName} {player.lastName}
       </h1>
-      {(license || linked) && (
+      {(license || linked || verbaende.length > 0) && (
         <p class="text-sm text-gray-500 sm:order-last sm:basis-full">
           {license && <span title={lvName(license.slice(0, 2))}>{APP_PREFIXES.includes(license.slice(0, 2)) ? 'Komm-Kickern-Nr.' : 'DTFB-Lizenz'} {license}</span>}
-          {license && linked && ' · '}
+          {license && (linked || verbaende.length > 0) && ' · '}
           {linked && <a href={linked.url} class="text-blue-600 hover:underline">Profil in der Wertung {linked.name}</a>}
+          {verbaende.map((r, i) => <>{i > 0 && ', '}<a href={lvRankingUrl(r)} class="text-blue-600 hover:underline">{r.name}</a></>)}
         </p>
       )}
-      {region.telegram && (
+      {telegram && (
       <a
         href={telegramFollowUrl(`${player.firstName} ${player.lastName}`.trim())}
         target="_blank"

@@ -1,12 +1,18 @@
 ---
 import PlayerPage from '../../../views/PlayerPage.astro';
+import MovedRedirect from '../../../views/MovedRedirect.astro';
 import { builtRegions } from '../../../regions';
 import { allPlayers } from '../../../views/history-json';
+import { legacyPlayerPaths, playerTarget } from '../../../views/legacy';
 
+// players of the one rating; old player pages of the Landesverbände forward to the same person here
 export function getStaticPaths() {
-  return builtRegions().flatMap((region) =>
-    allPlayers(region).map((player) => ({ params: { region: region.id, id: String(player.id) }, props: { region, player } })));
+  return [
+    ...builtRegions().flatMap((region) =>
+      allPlayers(region).map((player) => ({ params: { region: region.id, id: String(player.id) }, props: { region, player, target: undefined } }))),
+    ...legacyPlayerPaths().map(({ region, id }) => ({ params: { region: region.id, id: String(id) }, props: { region, player: undefined, target: playerTarget(region, id) } })),
+  ];
 }
-const { region, player } = Astro.props;
+const { region, player, target } = Astro.props;
 ---
-<PlayerPage region={region} player={player} />
+{target ? <MovedRedirect target={target} title="Spielerseite" /> : <PlayerPage region={region} player={player!} />}

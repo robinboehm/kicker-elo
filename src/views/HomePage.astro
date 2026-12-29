@@ -4,7 +4,7 @@
 import Layout from '../layouts/Layout.astro';
 import { KickerEloDatabase } from '../database/sqlite';
 import { activeSince } from '../database/ranks';
-import { REGIONS, builtRegions } from '../regions';
+import { REGIONS, builtRegions, lvRankingUrl } from '../regions';
 import { CATEGORIES, categoryMembers } from '../database/categories';
 import map from '../data/germany-map.json';
 
@@ -24,13 +24,29 @@ const summary = (dbPath: string, top = 0) => {
 
 const fmtDate = (t: number) => (t ? new Date(t * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : '–');
 
-const verbaende = REGIONS.filter((r) => r.states?.length).map((r) => ({
-  region: r,
-  live: built.has(r),
-  ...(built.has(r) ? summary(r.db) : { active: 0, matches: 0, last: 0, best: [] }),
-}));
 const germany = REGIONS.find((r) => r.national && built.has(r));
 const de = germany ? summary(germany.db) : null;
+
+// the Landesverbände are filters of the one rating: active players and last game day per Verband
+const perVerband = (() => {
+  const out = new Map<string, { active: number; last: number }>();
+  if (!germany) return out;
+  const db = new KickerEloDatabase(germany.db);
+  const regions = db.getPlayerRegions();
+  for (const e of db.getRanking('combined')) {
+    for (const r of regions.get(e.player.id) ?? []) {
+      const v = out.get(r) ?? out.set(r, { active: 0, last: 0 }).get(r)!;
+      if (e.matchCount > 0 && (e.lastPlayed ?? 0) >= since) v.active++;
+      v.last = Math.max(v.last, e.lastPlayed ?? 0);
+    }
+  }
+  db.close();
+  return out;
+})();
+const verbaende = REGIONS.filter((r) => r.states?.length).map((r) => {
+  const v = perVerband.get(r.id);
+  return { region: r, live: !r.hidden && !!v?.active, href: lvRankingUrl(r), active: v?.active ?? 0, last: v?.last ?? 0 };
+});
 
 // Bestenlisten Deutschland: top 5 active per category ("Herren": everyone not counted as Damen)
 const bestLists = (() => {
@@ -57,8 +73,8 @@ const n = (x: number) => x.toLocaleString('de');
 ---
 
 <Layout title="Kicker ELO – Tischfußball-Ranglisten für Deutschland">
-  <!-- Until 12/2026 the root was Berlin's ranking: links with its filters (?aktiv=, ?lv=) still lead there -->
-  <script is:inline>if (/[?&](aktiv|lv)=/.test(location.search)) location.replace('/berlin/' + location.search + location.hash);</script>
+  <!-- Until 12/2026 the root was Berlin's ranking: links with its filters (?aktiv=, ?lv=) lead to the one rating, filtered to Berlin -->
+  <script is:inline>if (/[?&](aktiv|lv)=/.test(location.search)) location.replace('/de/' + location.search + (/[?&]lv=/.test(location.search) ? '' : '&lv=berlin') + location.hash);</script>
   <div class="space-y-4 sm:space-y-6">
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">🏓 Kicker ELO</h1>
@@ -105,7 +121,7 @@ const n = (x: number) => x.toLocaleString('de');
         <svg viewBox={`0 0 ${map.width} ${map.height}`} class="w-full max-w-md mx-auto h-auto" role="img" aria-label="Karte der Landesverbände">
           {paths.map(({ d, v }) =>
             v?.live ? (
-              <a href={`${v.region.base}/`} data-region={v.region.id} class="map-region">
+              <a href={v.href} data-region={v.region.id} class="map-region">
                 <title>{`${v.region.name} (${v.region.verband}): ${n(v.active)} aktive Spieler:innen`}</title>
                 <path d={d} fill={v.region.color} stroke="#fff" stroke-width="1.5" stroke-linejoin="round" />
               </a>
@@ -136,7 +152,7 @@ const n = (x: number) => x.toLocaleString('de');
             {verbaende.map((v) => (
               <li data-region={v.region.id} class="list-region">
                 {v.live ? (
-                  <a href={`${v.region.base}/`} class="flex items-center gap-3 px-4 sm:px-6 py-2.5 no-underline hover:bg-gray-50">
+                  <a href={v.href} class="flex items-center gap-3 px-4 sm:px-6 py-2.5 no-underline hover:bg-gray-50">
                     <span class="h-3 w-3 shrink-0 rounded-sm" style={`background:${v.region.color}`}></span>
                     <span class="min-w-0 flex-1">
                       <span class="block font-medium text-gray-900 truncate">{v.region.name} <span class="text-gray-400 font-normal text-sm">{v.region.verband}</span></span>

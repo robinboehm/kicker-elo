@@ -1,12 +1,12 @@
 ---
 import MovedRedirect from '../../views/MovedRedirect.astro';
-import { DEFAULT_REGION } from '../../regions';
-import { allPlayers } from '../../views/history-json';
+import { BERLIN } from '../../regions';
+import { playerTarget, regionalPlayers } from '../../views/legacy';
 
-// old address of a Berlin player page (shared links, Telegram)
+// until 12/2026 Berlin was at the root (/players/<Berlin id>/): straight to the same person in the one rating
 export function getStaticPaths() {
-  return allPlayers(DEFAULT_REGION).map((player) => ({ params: { id: String(player.id) } }));
+  return [...regionalPlayers(BERLIN).keys()].map((id) => ({ params: { id: String(id) } }));
 }
 const { id } = Astro.params;
 ---
-<MovedRedirect target={`${DEFAULT_REGION.base}/players/${id}/`} />
+<MovedRedirect target={playerTarget(BERLIN, Number(id))} title="Spielerseite" />

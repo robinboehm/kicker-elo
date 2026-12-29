@@ -1,65 +1,72 @@
 # Website
 
-Astro 5, rein statisch (`output: 'static'`), Tailwind. Gebaut wird aus allen
-`db-*.sqlite` im Projektordner; eine fehlende Datenbank lässt die Wertung weg
-(`builtRegions()` in `src/regions.ts`). Ein voller Build erzeugt rund 40.000 Seiten
-und dauert in der CI etwa 15 Minuten.
+Astro 5, rein statisch (`output: 'static'`), Tailwind. Gebaut wird aus `db-gesamt.sqlite`
+(die eine Wertung) und `db-tfvb.sqlite` (JSON für den Telegram-Bot) im Projektordner.
 
 ## Routen
 
+Seit 12/2026 gibt es **eine Wertung** (`de` in `src/regions.ts`, `unified: true`, Datenbank
+`db-gesamt.sqlite`): alle Spieler:innen aus Kickertool und allen Landesverbänden, jede:r mit
+einem ELO-Wert. Die Landesverbände sind ein Filter der Rangliste (`/de/?lv=berlin`), mit
+eigener Platzierung innerhalb des Filters; Überschrift und „Weiter zu …“ auf der Startseite
+folgen dem Filter. Wer zu welchem Verband gehört: mit Spielernummer der Verband der Nummer,
+ohne der Verband, aus dessen Daten die Person kommt (Tabelle `player_regions`).
+
 | Route | Datei | Inhalt |
 |---|---|---|
-| `/` | `pages/index.astro` → `views/HomePage.astro` | Startseite: „Die Besten in Deutschland“ (Top 5 Gesamt/Herren/Damen/Senioren/Junioren), Karte der Landesverbände, Liste, Deutschland-Kachel, Namenssuche über alle Wertungen, „Weiter zu …“ (zuletzt besuchte Wertung, `localStorage`) |
-| `/<wertung>/` | `pages/[region]/index.astro` → `views/RankingPage.astro` | Rangliste (Top 100, Filter aktiv 1/2/3 Jahre/alle, Deutschland: Filter nach Landesverband) |
-| `/<wertung>/players/` | `views/PlayersPage.astro` | Alle Spieler:innen mit Suche |
-| `/<wertung>/players/<id>/` | `views/PlayerPage.astro` | Spielerseite: Verlauf, Gegner:innen/Partner:innen, Wettbewerbe, Links in andere Wertungen |
-| `/<wertung>/players/<id>/history.json` | `views/history-json.ts` | Komplette Historie (kompakt, für das Diagramm) |
-| `/<wertung>/players/<id>/wrapped/<jahr>/` | `views/WrappedPage.astro` | Kicker Wrapped (Jahresrückblick); `wrapped/` leitet aufs neueste Jahr |
-| `/search.json` | `pages/search.json.ts` | Suchindex der Startseite (alle öffentlichen Wertungen) |
+| `/` | `pages/index.astro` → `views/HomePage.astro` | Startseite: Top 5 je Kategorie, Karte und Liste der Landesverbände (Links auf `/de/?lv=<id>`), Namenssuche, „Weiter zu …“ |
+| `/de/` | `pages/[region]/index.astro` → `views/RankingPage.astro` | Rangliste (Filter aktiv, Kategorie, Landesverband) |
+| `/de/players/` | `views/PlayersPage.astro` | Alle Spieler:innen mit Suche |
+| `/de/players/<id>/` | `views/PlayerPage.astro` | Spielerseite; Ids: DTFB-Nummer (LL·100000+NNNN) oder ohne Nummer 1e9·(Position des Verbands in `REGIONS`+1)+alte Id |
+| `/de/players/<id>/history.json` | `views/history-json.ts` | Komplette Historie |
+| `/de/players/<id>/wrapped/<jahr>/` | `views/WrappedPage.astro` | Kicker Wrapped für alle; Landesmeisterschafts-Folie für jeden Verband (`championshipOf`) |
+| `/aenderungen/` | `pages/aenderungen.astro`, Daten `src/data/changelog.ts` | Änderungen pro Tag; Version im Footer (`src/version.ts`: Build-Datum, `GITHUB_RUN_NUMBER`, Commit) |
+| `/search.json` | `pages/search.json.ts` | Suchindex der Startseite |
 | `/info/`, `/impressum/` | `pages/info.astro`, `pages/impressum.astro` | Erklärungen, Impressum & Datenschutz |
-| `/api/ranking.json`, `/api/players/<id>.json`, `/players.json` | `pages/api/…`, `pages/players.json.ts` | JSON für den Telegram-Bot, **nur Berlin**, Pfade bleiben fest |
+| `/api/ranking.json`, `/api/players/<id>.json`, `/players.json`, `/players/<id>/history.json` | `pages/api/…` | JSON für den Telegram-Bot, **noch Berlin** (`db-tfvb.sqlite`), bis der Bot umgestellt ist |
+| `/api/berlin-ids.json` | `pages/api/berlin-ids.json.ts` | Berliner Id → Id in der einen Wertung (für die Umstellung der Bot-Abos) |
 | `/changes.json` | aus `public/` (vom Workflow geschrieben) | Änderungen des letzten Laufs (Berlin) |
 
-`<wertung>` ist die `id` aus `REGIONS` (`berlin`, `mtfv`, `hamburg`, …, `de`).
+### Alte Adressen (müssen weiter funktionieren)
 
-### Alte Adressen
+GitHub Pages kann keine Server-Weiterleitungen; `views/MovedRedirect.astro` ist eine
+statische Seite (meta refresh, `location.replace` mit Query und Hash, `canonical`, `noindex`).
+Hat das Ziel schon eine Query (`/de/?lv=berlin`), werden die alten Parameter angehängt.
+Zuordnung alte → neue Id: Tabelle `regional_players` in `db-gesamt.sqlite` (`views/legacy.ts`).
 
-Bis 12/2026 lag Berlin direkt unter `/`. GitHub Pages kann keine Server-Weiterleitungen,
-deshalb gibt es statische Weiterleitungsseiten (`views/MovedRedirect.astro`: meta refresh,
-`location.replace` mit Query und Hash, `canonical`, `noindex`):
+- `/<verband>/` → `/de/?lv=<verband>` (z. B. `/berlin/?gruppe=damen` → `/de/?lv=berlin&gruppe=damen`)
+- `/<verband>/players/` → `/de/players/`
+- `/<verband>/players/<alte id>/` → `/de/players/<neue id>/`; ohne Person in der Wertung → `/de/?lv=<verband>`
+- `/<verband>/players/<alte id>/wrapped/…` → Wrapped der neuen Id, sonst ihre Spielerseite
+- Bis 12/2026 lag Berlin unter `/`: `/players/<id>/`, `/players/<id>/wrapped/…` gehen direkt
+  in die eine Wertung; `/?aktiv=…` → `/de/?…&lv=berlin` (Skript auf der Startseite).
+- Alte Filter der Deutschland-Rangliste mit Nummernpräfix (`/de/?lv=02`) werden auf den
+  Verband umgesetzt (`LV_PREFIX` in `RankingPage.astro`).
+- `/gesamt/` (Vorschau, nie verlinkt) leitet nicht weiter.
 
-- `/players/` → `/berlin/players/`, `/players/<id>/` → `/berlin/players/<id>/`,
-  `/players/<id>/wrapped/…` → `/berlin/players/<id>/wrapped/…`
-- `/players/<id>/history.json` wird weiter ausgeliefert.
-- `/?aktiv=…` oder `/?lv=…` (alte Ranglisten-Links mit Filter) → `/berlin/?…` (Skript auf der Startseite).
-- Zusammengeführte Profile (`sources/player-merges.tsv`): die alte Id leitet auf die behaltene.
+Diese Seiten nicht entfernen: Telegram-Nachrichten, geteilte Wrapped-Links und Lesezeichen
+zeigen auf die alten Adressen.
 
-Diese Seiten nicht entfernen: Telegram-Nachrichten und geteilte Wrapped-Links zeigen
-auf die alten Adressen.
+## Landesverbände anzeigen und verstecken
 
-## Wertungen anzeigen und verstecken
-
-- `hidden: true`: wird gebaut, ist per URL erreichbar, aber nicht verlinkt (kein Reiter,
-  nicht auf der Startseite, nicht in der Suche, keine Links von Spielerseiten) und hat
-  `noindex`. Für neue Verbände, bis der Betreiber sie freigibt.
+- `hidden: true`: kein Filter, nicht auf der Startseite, keine Weiterleitungen. Für neue
+  Verbände, bis der Betreiber sie freigibt.
 - `verband`, `states`, `area`, `color`: Darstellung auf der Startseite. `states` sind
   ISO-3166-2-Kürzel ohne `DE-` (TFVB: `BE`, `BB`; MTFV: `SN`, `ST`, `TH`).
 - Die Karte (`src/data/germany-map.json`) baut `scripts/build-map.mjs` aus Natural Earth
   (gemeinfrei). Nur neu bauen, wenn sich etwas an den Grenzen ändern soll.
 
-## Vorschau: eine Wertung für alle (`/gesamt/`)
+## Telegram bis zur Umstellung
 
-`gesamt` in `src/regions.ts` (`unified: true`, `hidden: true`): Deutschland-Rechnung mit allen
-Spieler:innen, auch ohne Spielernummer (docs/scraper.md). Der Filter „Landesverband“ nutzt
-dort die Tabelle `player_regions` und Wertungs-Ids (`/gesamt/?lv=berlin&gruppe=damen`). Die
-bisherigen Wertungen bleiben unverändert, bis der Betreiber entscheidet.
+Der Bot kennt nur Berlin. Darum: Banner über der Rangliste nur im Filter Berlin,
+„Per Telegram folgen“ nur auf Spielerseiten von Personen mit Verband Berlin.
 
 ## Nicht gewertete Spiele
 
 Spiele aus `unrated_matches` stehen auf der Spielerseite grau hinterlegt mit „nicht gewertet“
 und einem Info-i (Hover, Tippen auf dem Handy, Enter). Der Text erklärt den Grund je Wertung:
-Landesverband ohne Spielerprofil auf der Quelle, Deutschland ohne DTFB-Spielernummer, Vorschau `/gesamt/` beides (dort stehen alle Spiele aus
-Kickertool und den Landesverbänden).
+in der einen Wertung entweder kein Spielerprofil beim Verband (nur Name) oder keine
+DTFB-Spielernummer in einem Kickertool-Turnier, das nicht in die Verbände übernommen wird.
 
 ## Kategorien: Damen, Junioren, Senioren
 

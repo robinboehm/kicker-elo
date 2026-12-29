@@ -1,10 +1,14 @@
 ---
 import PlayersPage from '../../../views/PlayersPage.astro';
-import { builtRegions } from '../../../regions';
+import MovedRedirect from '../../../views/MovedRedirect.astro';
+import { MAIN_REGION, builtRegions, legacyRegions } from '../../../regions';
 
 export function getStaticPaths() {
-  return builtRegions().map((region) => ({ params: { region: region.id }, props: { region } }));
+  return [
+    ...builtRegions().map((region) => ({ params: { region: region.id }, props: { region, target: undefined } })),
+    ...legacyRegions().map((region) => ({ params: { region: region.id }, props: { region, target: `${MAIN_REGION.base}/players/` } })),
+  ];
 }
-const { region } = Astro.props;
+const { region, target } = Astro.props;
 ---
-<PlayersPage region={region} />
+{target ? <MovedRedirect target={target} title="Spieler:innen" /> : <PlayersPage region={region} />}

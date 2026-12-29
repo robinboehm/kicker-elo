@@ -155,6 +155,32 @@ export interface BmSummary {
  */
 export const BM_NAME = /^(Berliner Meisterschaft(?:en)?\s+\d{4})\s*:\s*(.+)$/;
 
+/** What a championship pattern must do: a RegExp, or several (see championshipOf) */
+export interface ChampionshipMatcher {
+  test(name: string): boolean;
+  /** [whole, event, discipline] or null */
+  exec(name: string): readonly string[] | null;
+}
+
+/**
+ * The championships of several Landesverbände in the one rating: competitions are stored as
+ * "<Landesverband>: <name>" ("Berlin: Berliner Meisterschaften 2026: Herren Doppel"), those
+ * from Kickertool without the prefix ("Bayerische Meisterschaft 2026 (BTFV e.V.): Dameneinzel").
+ */
+export function championshipOf(patterns: { prefix: string; pattern: RegExp }[]): ChampionshipMatcher {
+  const exec = (name: string): readonly string[] | null => {
+    for (const { prefix, pattern } of patterns) {
+      if (name.startsWith(`${prefix}: `)) return pattern.exec(name.slice(prefix.length + 2));
+    }
+    for (const { pattern } of patterns) {
+      const m = pattern.exec(name);
+      if (m) return m;
+    }
+    return null;
+  };
+  return { exec, test: (name) => exec(name) !== null };
+}
+
 export interface Wrapped {
   player: { id: number; firstName: string; lastName: string };
   year: number;
@@ -251,10 +277,10 @@ export class WrappedData {
   /** "cid:position:player" -> combined ELO before the game, Berlin championship only (best win) */
   private ratingAt = new Map<string, number>();
 
-  private championship: RegExp | null;
+  private championship: ChampionshipMatcher | null;
 
   /** championship: competition names of the championship (see BM_NAME), null if there is none */
-  constructor(dbPath: string, wrappedYears: number[] = WRAPPED_YEARS, championship: RegExp | null = BM_NAME) {
+  constructor(dbPath: string, wrappedYears: number[] = WRAPPED_YEARS, championship: ChampionshipMatcher | null = BM_NAME) {
     this.championship = championship;
     const db = new Database(dbPath, { readonly: true });
     try {
@@ -619,6 +645,10 @@ export class WrappedData {
     });
     if (rows.length === 0) return null;
     const title = this.championship!.exec(rows[0].name!)![1].trim();
+    // several championships in the year (the one rating): the first one only
+    const own = rows.filter((r) => this.championship!.exec(r.name!)![1].trim() === title);
+    rows.length = 0;
+    rows.push(...own);
 
     const disciplines = new Map<number, BmDiscipline & { partners: Map<number, number> }>();
     let wins = 0, losses = 0;
@@ -707,7 +737,7 @@ export class WrappedData {
 const cache = new Map<string, WrappedData>();
 
 /** One shared instance per database file and build. */
-export function wrappedData(dbPath = './db-tfvb.sqlite', championship: RegExp | null = BM_NAME): WrappedData {
+export function wrappedData(dbPath = './db-tfvb.sqlite', championship: ChampionshipMatcher | null = BM_NAME): WrappedData {
   let d = cache.get(dbPath);
   if (!d) cache.set(dbPath, (d = new WrappedData(dbPath, WRAPPED_YEARS, championship)));
   return d;

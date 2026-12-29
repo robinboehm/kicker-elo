@@ -1,5 +1,5 @@
 ---
-// A page that moved (Berlin: / -> /berlin/). GitHub Pages has no server redirects,
+// A page that moved (Berlin: / -> /berlin/; the Landesverbände: /berlin/ -> /de/?lv=berlin). GitHub Pages has no server redirects,
 // so this is a static page that forwards at once, keeping ?query and #hash.
 const { target, title = 'Weitergeleitet' } = Astro.props as { target: string; title?: string };
 const canonical = new URL(target, Astro.site).toString();
@@ -10,7 +10,11 @@ const canonical = new URL(target, Astro.site).toString();
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="refresh" content={`0; url=${target}`} />
-    <script is:inline define:vars={{ target }}>location.replace(target + location.search + location.hash);</script>
+    <script is:inline define:vars={{ target }}>
+      // keep ?query and #hash; a target with its own query (/de/?lv=berlin) gets the old parameters added
+      var q = location.search.slice(1);
+      location.replace(target + (q ? (target.indexOf('?') >= 0 ? '&' : '?') + q : '') + location.hash);
+    </script>
     <link rel="canonical" href={canonical} />
     <meta name="robots" content="noindex" />
     <title>{title}</title>

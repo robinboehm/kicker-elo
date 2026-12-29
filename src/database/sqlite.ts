@@ -474,6 +474,12 @@ export class KickerEloDatabase {
     return out;
   }
 
+  /** The Landesverbände one player is listed in (the one rating), [] elsewhere. */
+  getRegionsOf(playerId: number): string[] {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'player_regions'").get()) return [];
+    return (this.db.prepare('SELECT region FROM player_regions WHERE player_id = ? ORDER BY region').all(playerId) as { region: string }[]).map((r) => r.region);
+  }
+
   /** Deutschland-ELO: the player's profile in a Landesverband rating, if linked. */
   getNationalSource(playerId: number): { region: string; regionalId: number } | null {
     const t = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'national_sources'").get();

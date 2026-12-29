@@ -1,0 +1,27 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { CHANGELOG } from '../data/changelog';
+import { VERSION } from '../version';
+
+const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Berlin' });
+---
+
+<Layout title="Änderungen – Kicker ELO" description="Neue Funktionen und Änderungen an Kicker ELO, Tag für Tag">
+  <div class="bg-white shadow rounded-lg p-4 sm:p-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Änderungen</h1>
+    <p class="text-gray-600">
+      Neue Funktionen und Änderungen an Kicker ELO, Tag für Tag. Aktuelle Version:
+      {VERSION.label}{VERSION.sha && <> (<a href={VERSION.commitUrl} class="text-blue-600 hover:underline font-mono">{VERSION.sha}</a>)</>}.
+    </p>
+    <div class="mt-6 space-y-6">
+      {CHANGELOG.map((day) => (
+        <section>
+          <h2 id={day.date} class="text-base font-semibold text-gray-900"><time datetime={day.date}>{fmt(day.date)}</time></h2>
+          <ul class="mt-2 list-disc pl-5 space-y-1.5 text-gray-700">
+            {day.items.map((item) => <li>{item}</li>)}
+          </ul>
+        </section>
+      ))}
+    </div>
+  </div>
+</Layout>

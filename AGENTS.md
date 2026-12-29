@@ -29,8 +29,9 @@ npm run build                              # Seite nach dist/ (liest ./db-*.sqli
 ```
 
 Lokale Node-Version: ≥ 22 reicht zum Entwickeln, die Workflows nutzen Node 26.
-Datenbanken liegen nicht im Git (siehe docs/daten.md); ohne `db-<wertung>.sqlite`
-baut die Seite die Wertung einfach nicht.
+Datenbanken liegen nicht im Git (siehe docs/daten.md). Die Seite zeigt seit 12/2026 **eine**
+Wertung (`/de/`, aus `db-gesamt.sqlite`); die Landesverbände sind ihr Filter, ihre alten
+Adressen (`/berlin/…`, `/players/<id>/`) leiten weiter und müssen das weiter tun.
 
 ## Regeln, die immer gelten
 
@@ -47,12 +48,15 @@ baut die Seite die Wertung einfach nicht.
 - Analytics: Simple Analytics, ohne Cookies. Änderungen am Simple-Analytics-Konto nur
   nach Rückfrage beim Betreiber.
 
-**Versteckte Wertungen**
-- Wertungen mit `hidden: true` in `src/regions.ts` werden gebaut und sind per URL
-  erreichbar, aber nirgends verlinkt und mit `noindex` markiert. Nichts verlinkt auf sie,
-  bis der Betreiber sie freigibt (das ist Absprache mit den Verbänden, kein Schutz).
+**Versteckte Landesverbände**
+- Verbände mit `hidden: true` in `src/regions.ts` tauchen nicht als Filter, auf der Startseite
+  oder mit Weiterleitungen auf, bis der Betreiber sie freigibt (Absprache mit den Verbänden).
 - Stand 12/2026 haben alle angebundenen Verbände der Nutzung zugestimmt und sind öffentlich;
-  `hidden` gilt nur für neu angebundene Wertungen.
+  `hidden` gilt nur für neu angebundene Verbände.
+
+**Änderungen**
+- Neue Funktionen und sichtbare Änderungen kommen als Eintrag des Tages in
+  `src/data/changelog.ts` (Seite `/aenderungen/`), für Besucher:innen formuliert.
 
 **ELO-Daten**
 - Nach jeder Änderung an Scraper oder Berechnung: `npm run verify:elo` auf den

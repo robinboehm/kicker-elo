@@ -1,10 +1,15 @@
 ---
 import RankingPage from '../../views/RankingPage.astro';
-import { builtRegions } from '../../regions';
+import MovedRedirect from '../../views/MovedRedirect.astro';
+import { builtRegions, legacyRegions, lvRankingUrl } from '../../regions';
 
+// the one rating (/de/); the old rankings of the Landesverbände forward to it, filtered
 export function getStaticPaths() {
-  return builtRegions().map((region) => ({ params: { region: region.id }, props: { region } }));
+  return [
+    ...builtRegions().map((region) => ({ params: { region: region.id }, props: { region, target: undefined } })),
+    ...legacyRegions().map((region) => ({ params: { region: region.id }, props: { region, target: lvRankingUrl(region) } })),
+  ];
 }
-const { region } = Astro.props;
+const { region, target } = Astro.props;
 ---
-<RankingPage region={region} />
+{target ? <MovedRedirect target={target} title={`Rangliste ${region.name}`} /> : <RankingPage region={region} />}

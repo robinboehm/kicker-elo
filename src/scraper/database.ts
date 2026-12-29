@@ -53,6 +53,11 @@ const SCHEMA = [
     p11 integer NOT NULL, p22 integer NOT NULL,
     n1 text NOT NULL, n2 text NOT NULL, n11 text, n22 text)`,
   'CREATE INDEX IF NOT EXISTS unrated_competition_index ON unrated_matches(competition_id)',
+  // the player page looks up a player's unrated games (p1 = ? OR p2 = ? OR …): one index per column
+  'CREATE INDEX IF NOT EXISTS unrated_p1_index ON unrated_matches(p1)',
+  'CREATE INDEX IF NOT EXISTS unrated_p2_index ON unrated_matches(p2)',
+  'CREATE INDEX IF NOT EXISTS unrated_p11_index ON unrated_matches(p11)',
+  'CREATE INDEX IF NOT EXISTS unrated_p22_index ON unrated_matches(p22)',
   // Not in the C++ schema: final standings of tournament disciplines (display only).
   `CREATE TABLE IF NOT EXISTS placements (
     competition_id integer NOT NULL, place integer NOT NULL, player_id integer NOT NULL,

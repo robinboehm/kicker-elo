@@ -14,22 +14,28 @@ db.close();
       <h1 class="text-2xl font-bold text-gray-900">Über diese Seite</h1>
       <p class="text-gray-700">
         Die Statistiken auf dieser Webseite werden aus öffentlich einsehbaren Liga- und Turnierergebnissen
-        der Landesverbände generiert, mit deren Zustimmung. Jeder Verband hat eine eigene Wertung aus seinen
-        Ligen und Turnieren; welche es gibt, zeigt die <a class="text-blue-600" href="/">Startseite</a>.
-        Challenger, Mini-Challenger und Landesmeisterschaften aus dem DTFB-Kalender, die auf der Seite des
-        Verbands fehlen, kommen von Kickertool dazu (in Bayern alle Turniere, btfv.de führt nur die Ligen).
-        DYPs und Spaßturniere zählen nicht.
+        der Landesverbände und den Turnieren des DTFB-Kalenders generiert, mit Zustimmung der Verbände.
       </p>
       <p class="text-gray-700">
-        <strong>Berlin:</strong> Spiele des TFVB (Tischfußballverband Berlin, <a class="text-blue-600" href="https://tfvb.de">tfvb.de</a>).
-        Es fließen nur Berliner Wettbewerbe ein: Landes-, Verbands-, Bezirks-, Kreis- und Übergangsliga,
-        Pokal und B-Pokal, Relegation, Regionalliga-Qualifikation sowie die TFVB-Ranglistenturniere.
+        <strong>Eine Wertung für alle:</strong> Seit Dezember 2026 gibt es eine einzige ELO-Rangliste für ganz
+        Deutschland (<a class="text-blue-600" href="/de/">/de/</a>). Jede:r hat überall denselben ELO-Wert. Die
+        Landesverbände sind ein Filter über der Rangliste („Landesverband“), mit eigener Platzierung innerhalb des
+        Verbands; die Karte auf der <a class="text-blue-600" href="/">Startseite</a> führt direkt dorthin.
+        Wer eine DTFB-Spielernummer hat, steht unter dem Verband dieser Nummer; wer keine hat, unter dem
+        Verband, aus dessen Daten die Spiele kommen.
       </p>
       <p class="text-gray-700">
-        <strong>Deutschland:</strong> alle Turniere des DTFB-Kalenders (Ergebnisse von Kickertool) und alle
-        Spiele der Landesverbände. Personen werden über ihre Spielernummer zusammengeführt; es zählen nur Spiele,
-        in denen alle Beteiligten eine Nummer haben. Fehlt jemandem im Verband die Nummer, ordnen wir sie über
-        den vollen Namen zu, wenn es deutschlandweit genau eine Person mit diesem Namen gibt.
+        <strong>Woher die Spiele kommen:</strong> alle Ligen und Turniere der Landesverbände (in Berlin vom TFVB,
+        <a class="text-blue-600" href="https://tfvb.de">tfvb.de</a>: Landes-, Verbands-, Bezirks-, Kreis- und
+        Übergangsliga, Pokal und B-Pokal, Relegation, Regionalliga-Qualifikation sowie die TFVB-Ranglistenturniere)
+        und alle Turniere des DTFB-Kalenders bei Kickertool. Personen werden über ihre Spielernummer
+        zusammengeführt; fehlt sie im Verband, über den vollen Namen, wenn es deutschlandweit genau eine Person mit
+        diesem Namen gibt. Ein Spiel, das beim Verband und bei Kickertool steht, zählt nur einmal.
+      </p>
+      <p class="text-gray-700">
+        Bis Dezember 2026 hatte jeder Verband eine eigene Wertung (<code>/berlin/</code>, <code>/hamburg/</code>, …).
+        Diese Adressen leiten weiter: zur gefilterten Rangliste und zur selben Person in der neuen Wertung. Neues
+        steht auf der Seite <a class="text-blue-600" href="/aenderungen/">Änderungen</a>.
       </p>
       <p class="text-gray-700">
         Mit Ausnahme der Namen und Spielergebnisse der einzelnen Spieler:innen werden keine personenbezogenen Daten
@@ -100,12 +106,13 @@ db.close();
         einmal gelesen. Deshalb können einzelne Werte um ein paar Punkte abweichen.
       </p>
       <p class="text-gray-700">
-        Turnierspiele mit oder gegen Spieler:innen ohne Spielerprofil auf tfvb.de (z. B. ohne Spielerpass)
-        stehen hier in der Spielhistorie und im Wrapped, sind als „ohne Wertung“ markiert und zählen – wie
-        bei wheeland.de – nicht für die ELO. wheeland.de hat diese Spiele gar nicht angezeigt.
+        Spiele mit oder gegen Personen, die nicht sicher zuzuordnen sind (beim Verband nur ein Name ohne
+        Spielerprofil, z. B. ohne Spielerpass), stehen in der Spielhistorie, sind als „nicht gewertet“ markiert
+        (das Info-i daneben nennt den Grund) und zählen – wie bei wheeland.de – nicht für die ELO.
+        wheeland.de hat diese Spiele gar nicht angezeigt.
       </p>
       <p class="text-gray-700">
-        Namen werden bei jedem Update auf den aktuellen Stand von tfvb.de gebracht, z. B. nach einer
+        Namen werden bei jedem Update auf den aktuellen Stand der Verbandsseiten gebracht, z. B. nach einer
         Namensänderung.
       </p>
     </section>
@@ -114,14 +121,14 @@ db.close();
       <h2 class="text-xl font-semibold text-gray-900">Kicker Wrapped</h2>
       <p class="text-gray-700">
         Wer im Jahr mindestens ein Spiel hatte, bekommt einen persönlichen Jahresrückblick als Story zum
-        Durchtippen: erste Spiele, Lieblingspartner:innen, Angstgegner:innen, der Vergleich mit ganz Berlin und eine
+        Durchtippen: erste Spiele, Lieblingspartner:innen, Angstgegner:innen, der Vergleich mit ganz Deutschland und eine
         Zeitmaschine zehn Jahre zurück. Der Link steht auf der Spielerseite, z. B.
-        <code>/players/&lt;id&gt;/wrapped/2026</code>. Die Zahlen aktualisieren sich mit jedem nächtlichen Update.
-        „Most Improved“ und der ELO-Zuwachs im Berlin-Vergleich zählen nur Spieler:innen mit mindestens 20
+        <code>/de/players/&lt;id&gt;/wrapped/2026</code>. Die Zahlen aktualisieren sich mit jedem nächtlichen Update.
+        „Most Improved“ und der ELO-Zuwachs im Vergleich zählen nur Spieler:innen mit mindestens 20
         gewerteten Spielen im Jahr und mindestens 20 gewerteten Spielen davor, damit nicht nur Neueinsteiger:innen
         vorne stehen. Bester und schlimmster Tag sind die Tage mit der größten ELO-Änderung.
-        Wer bei den Berliner Meisterschaften gespielt hat, bekommt eine eigene Folie mit Endplatzierungen
-        (von tfvb.de), Bilanz, ELO-Veränderung und dem stärksten Sieg (Gegner:innen mit der höchsten ELO).
+        Wer bei einer Landesmeisterschaft gespielt hat (z. B. den Berliner Meisterschaften), bekommt eine eigene
+        Folie mit Bilanz, ELO-Veränderung und dem stärksten Sieg (Gegner:innen mit der höchsten ELO).
       </p>
     </section>
 
@@ -134,18 +141,20 @@ db.close();
         Wer möchte, kann Spieler:innen folgen („ELO folgen &lt;Name&gt;“) und bekommt nach dem nächtlichen
         Update eine Privatnachricht, wenn sich deren Werte ändern. Dafür wird nur die Telegram-Nutzer-ID mit
         der ID der gefolgten Person gespeichert; „ELO abmelden“ löscht den Eintrag sofort.
+        Der Bot kennt derzeit nur Spieler:innen aus Berlin; die Umstellung auf die Wertung für alle folgt.
       </p>
       <p class="text-gray-700">
-        Am schnellsten geht das über den Button <strong>„🔔 Per Telegram folgen“</strong> oben auf jeder Spielerseite:
+        Am schnellsten geht das über den Button <strong>„🔔 Per Telegram folgen“</strong> oben auf der Spielerseite:
         Er öffnet den Chat mit dem Bot und trägt die Nachricht „ELO folgen &lt;Name&gt;“ schon ein – nur noch
         absenden. Der Link funktioniert wie ein mailto-Link, z. B.
         <code>t.me/{TELEGRAM_BOT}?text=ELO%20folgen%20Max%20Mustermann</code>, und braucht die Telegram-App oder
         Telegram Web.
       </p>
       <p class="text-gray-700">
-        Für eigene Auswertungen gibt es die Daten als JSON:
-        <a class="text-blue-600 hover:underline" href="/api/ranking.json">/api/ranking.json</a>,
-        <code>/api/players/&lt;id&gt;.json</code> und <code>/players/&lt;id&gt;/history.json</code>.
+        Für eigene Auswertungen gibt es die komplette Spielhistorie jeder Person als JSON unter
+        <code>/de/players/&lt;id&gt;/history.json</code>. Die Daten des Bots (Berlin, bis zur Umstellung):
+        <a class="text-blue-600 hover:underline" href="/api/ranking.json">/api/ranking.json</a> und
+        <code>/api/players/&lt;id&gt;.json</code>.
       </p>
     </section>
   </div>

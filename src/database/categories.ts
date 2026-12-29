@@ -123,7 +123,12 @@ function readRegion(region: Region): RegionData {
     }
   }
   const sources = new Map<string, number>();
-  if (region.unified && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'national_sources'").get()) {
+  // every profile of each Landesverband (regional_players), else the one profile it came from (older databases)
+  if (region.unified && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'regional_players'").get()) {
+    for (const r of db.prepare('SELECT player_id AS id, region, regional_id AS rid FROM regional_players WHERE player_id > 0').all() as { id: number; region: string; rid: number }[]) {
+      sources.set(`${r.region}:${r.rid}`, r.id);
+    }
+  } else if (region.unified && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'national_sources'").get()) {
     for (const r of db.prepare('SELECT player_id AS id, region, regional_id AS rid FROM national_sources').all() as { id: number; region: string; rid: number }[]) {
       sources.set(`${r.region}:${r.rid}`, r.id);
     }

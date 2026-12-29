@@ -6,8 +6,8 @@
 |---|---|---|
 | `db-tfvb.sqlite` | Berlin (TFVB) | `main.ts -s tfvb` |
 | `db-<id>.sqlite` | Landesverband `<id>` (`mtfv`, `hamburg`, `nrw`, …) | `main.ts -s <id>`, Bayern: `sportdirector.ts` |
-| `db-de.sqlite` | Deutschland | `national.ts` (wird bei jedem Lauf neu gebaut) |
-| `db-gesamt.sqlite` | Vorschau „eine Wertung für alle“ (`/gesamt/`, versteckt) | `national.ts --all-players` (jeder Lauf neu) |
+| `db-gesamt.sqlite` | **Die Wertung der Seite** (`/de/`): alle Spieler:innen, Landesverbände als Filter | `national.ts --all-players` (jeder Lauf neu) |
+| `db-de.sqlite` | Bis 12/2026 die Deutschland-Wertung (nur mit Spielernummer); wird noch gebaut, aber nicht mehr angezeigt | `national.ts` (jeder Lauf neu) |
 | `de-cache.sqlite` | Kickertool-Cache (DTFB-Kalender ab 2025, kompakte Spiele je Disziplin) | `national.ts`, `import-kickertool.ts` |
 
 Alle Wertungs-Datenbanken haben dasselbe Schema (aus dem C++-Original übernommen und
@@ -28,7 +28,8 @@ erweitert, angelegt in `src/scraper/database.ts`):
 | `kickertool_games`, `kickertool_tournaments` | Zuordnung von Kickertool-Spielen zu gespeicherten Turnierspielen |
 | `player_licenses` | DTFB-Lizenz je Spieler (`license` oder NULL) und wann zuletzt gesucht (`checked_at`); entsteht beim ersten Lauf mit `--licenses` |
 | `national_sources` | Nur Deutschland: aus welcher LV-Datenbank (Region + Id) Name und Profil stammen |
-| `player_regions` | Nur Vorschau `gesamt`: Landesverbände je Spieler (Filter der Rangliste) |
+| `player_regions` | Nur `db-gesamt`: Landesverbände je Spieler (Filter der Rangliste) |
+| `regional_players` | Nur `db-gesamt`: jedes Profil jedes Landesverbands (Region + alte Id) → Spieler hier (0: keiner); für die Weiterleitungen der alten Seiten und `/api/berlin-ids.json` |
 
 Abgeleitete Tabellen (`played_matches`, `elo_*`, `player_vs_player_stats`) werden immer
 komplett aus `matches` neu berechnet. `npm run verify:elo -- <db>` prüft, dass sie zu

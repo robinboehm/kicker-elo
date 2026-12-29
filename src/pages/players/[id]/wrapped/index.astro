@@ -1,9 +1,11 @@
 ---
-import WrappedRedirect, { wrappedRedirectPaths } from '../../../../views/WrappedRedirect.astro';
-import { DEFAULT_REGION } from '../../../../regions';
+import MovedRedirect from '../../../../views/MovedRedirect.astro';
+import { BERLIN } from '../../../../regions';
+import { regionalPlayers, wrappedTarget } from '../../../../views/legacy';
 
 export function getStaticPaths() {
-  return wrappedRedirectPaths(DEFAULT_REGION);
+  return [...regionalPlayers(BERLIN).keys()].map((id) => ({ params: { id: String(id) } }));
 }
+const { id } = Astro.params;
 ---
-<WrappedRedirect {...Astro.props} />
+<MovedRedirect target={wrappedTarget(BERLIN, Number(id))} title="Kicker Wrapped" />

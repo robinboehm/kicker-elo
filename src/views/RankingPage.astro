@@ -63,7 +63,7 @@ const initialRanking = withRanks(
     <!-- Header -->
     <div class="bg-white shadow rounded-lg p-4 sm:p-6">
       <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
-        🏓 Kicker ELO {region.base ? region.name : 'Rankings'}
+        🏓 Kicker ELO <span id="ranking-name">{region.base ? region.name : 'Rankings'}</span>
       </h1>
       <p class="text-gray-600">
         Aktuelle ELO-Ratings basierend auf {stats.matches.toLocaleString('de')} Spielen von {stats.players.toLocaleString('de')} Spieler:innen
@@ -72,6 +72,9 @@ const initialRanking = withRanks(
 
     {region.telegram && (
     <a
+      id="telegram-banner"
+      data-lv={region.unified ? 'berlin' : undefined}
+      style={region.unified ? 'display:none' : undefined}
       href={TELEGRAM_BOT_URL}
       target="_blank"
       rel="noopener"
@@ -274,8 +277,24 @@ const initialRanking = withRanks(
         const groupSelect = document.getElementById('gruppe');
         const fromUrlGroup = new URLSearchParams(location.search).get('gruppe');
         if (groupSelect && fromUrlGroup && [...groupSelect.options].some(o => o.value === fromUrlGroup)) groupSelect.value = fromUrlGroup;
-        const fromUrlLv = new URLSearchParams(location.search).get('lv');
-        if (lvSelect && fromUrlLv) lvSelect.value = fromUrlLv;
+        // until 12/2026 the Germany ranking filtered by player number prefix (?lv=02)
+        const LV_PREFIX = { '00': 'bayern', '01': 'baden-wuerttemberg', '02': 'berlin', '05': 'hamburg', '06': 'hessen', '07': 'saarland',
+          '08': 'niedersachsen', '10': 'nrw', '11': 'rheinland-pfalz', '12': 'mtfv', '14': 'schleswig-holstein', '15': 'mtfv', '50': 'bremen' };
+        const rawLv = new URLSearchParams(location.search).get('lv');
+        const fromUrlLv = rawLv && (LV_PREFIX[rawLv] || rawLv);
+        if (lvSelect && fromUrlLv && [...lvSelect.options].some(o => o.value === fromUrlLv)) lvSelect.value = fromUrlLv;
+        // "Weiter zu …" on the start page: the Landesverband last looked at
+        const rankingName = document.getElementById('ranking-name');
+        const defaultName = rankingName ? rankingName.textContent : '';
+        const rememberLv = () => {
+          // heading: the Landesverband chosen ("Kicker ELO Berlin")
+          if (rankingName && lvSelect) rankingName.textContent = lvSelect.value ? lvSelect.options[lvSelect.selectedIndex].text : defaultName;
+          // the Telegram bot knows only Berlin until it moves to the one rating: banner only there
+          const banner = document.getElementById('telegram-banner');
+          if (banner && banner.dataset.lv) banner.style.display = lvSelect && lvSelect.value === banner.dataset.lv ? '' : 'none';
+          try { if (lvSelect && lvSelect.value) localStorage.setItem('kickerEloRegion', lvSelect.value); } catch {}
+        };
+        rememberLv();
         function activeData() {
           const v = activeSelect.value;
           const lv = lvSelect ? lvSelect.value : '';
@@ -431,6 +450,7 @@ const initialRanking = withRanks(
           else url.searchParams.delete('gruppe');
           if (lvSelect && lvSelect.value) url.searchParams.set('lv', lvSelect.value);
           else url.searchParams.delete('lv');
+          rememberLv();
           history.replaceState(null, '', url);
           renderTable(sortData(currentSort));
         }

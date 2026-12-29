@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs';
-import { BM_NAME } from './database/wrapped';
+import { BM_NAME, championshipOf, type ChampionshipMatcher } from './database/wrapped';
 
 /**
- * The ratings ("Wertungen") the site shows, each from its own database with
- * the same schema, under its base path (/berlin/players/<id>/, /mtfv/players/<id>/).
- * Berlin is the default: the old root URLs (/players/<id>/) forward to it.
- * The start page (/) shows the public ones on a map (verband, states, color).
+ * The Landesverbände and the one rating ("de", since 12/2026). Until 12/2026 every
+ * Landesverband was its own rating (/berlin/players/<id>/); now their databases feed
+ * the one rating, they are its filter, and their old pages forward to it.
+ * The start page (/) shows the Landesverbände on a map (verband, states, color).
  *
  * hidden: built and reachable by URL, but linked nowhere (not in the switcher,
  * no links from public pages) and not indexed, until the Landesverband / DTFB
@@ -39,7 +39,7 @@ export interface Region {
    * The championship shown in the Wrapped: competition names, group 1 the event
    * ("Berliner Meisterschaften 2026"), group 2 the discipline ("Herren Doppel").
    */
-  championship?: { pattern: RegExp; short: string; title: string };
+  championship?: { pattern: ChampionshipMatcher; short: string; title: string };
   /** "seit …" over the ranking; default: the first year with games */
   sinceYear?: number;
   /** start page: the Verband (short name), the states it covers (ISO 3166-2 without "DE-"), map colour */
@@ -103,18 +103,31 @@ export const REGIONS: Region[] = [
     verband: 'TLVMV', states: ['MV'], color: '#c9ccd1',
     genitive: 'Mecklenburg-Vorpommerns', locative: 'in Mecklenburg-Vorpommern',
     championship: { pattern: /^(Landesmeisterschaft(?:en)?(?:\s+\d{4})?)\s*:\s*(?:Landesmeisterschaft\s+)?(.+)$/i, short: 'LM', title: 'Landesmeistertitel' } },
-  { id: 'de', name: 'Deutschland', base: '/de', db: './db-de.sqlite', hidden: false, source: 'Kickertool und den Landesverbänden', national: true,
-    genitive: 'Deutschlands', locative: 'in Deutschland' },
-  // preview: one rating for all players, Landesverbände as filter (national.ts --all-players)
-  { id: 'gesamt', name: 'Gesamt', base: '/gesamt', db: './db-gesamt.sqlite', hidden: true, source: 'Kickertool und den Landesverbänden', national: true, unified: true,
-    genitive: 'Deutschlands', locative: 'in Deutschland' },
+  // the one rating (since 12/2026): everyone from Kickertool and all Landesverbände
+  // (national.ts --all-players), the Landesverbände are a filter (?lv=berlin)
+  { id: 'de', name: 'Deutschland', base: '/de', db: './db-gesamt.sqlite', hidden: false, source: 'Kickertool und den Landesverbänden', national: true, unified: true,
+    wrapped: true, telegram: true, genitive: 'Deutschlands', locative: 'in Deutschland' },
 ];
 
-export const DEFAULT_REGION = REGIONS[0];
+/** The rating the site shows: /de/. */
+export const MAIN_REGION = REGIONS.find((r) => r.unified)!;
+// Wrapped: the championship of every Landesverband (competitions "Berlin: Berliner Meisterschaften 2026: …")
+MAIN_REGION.championship = {
+  pattern: championshipOf(REGIONS.filter((r) => !r.national && r.championship).map((r) => ({ prefix: r.name, pattern: r.championship!.pattern as RegExp }))),
+  short: 'LM', title: 'Landesmeistertitel',
+};
+/** Berlin: the old root URLs (/players/<id>/) and the JSON for the Telegram bot */
+export const BERLIN = REGIONS[0];
 
-/** Regions whose database exists (a build without e.g. db-mtfv.sqlite just leaves it out). */
-export const builtRegions = () => REGIONS.filter((r) => existsSync(r.db));
-export const otherRegions = () => builtRegions().filter((r) => r !== DEFAULT_REGION);
+/**
+ * Ratings built as pages: only the one rating. The Landesverbände (until 12/2026 own ratings)
+ * are its filter; their old pages forward (see legacyRegions).
+ */
+export const builtRegions = () => REGIONS.filter((r) => r.unified && existsSync(r.db));
+/** Landesverbände whose old pages (/berlin/, /berlin/players/<id>/) forward to the one rating */
+export const legacyRegions = () => REGIONS.filter((r) => !r.national && !r.hidden);
+/** where an old ranking of a Landesverband goes: the one rating, filtered */
+export const lvRankingUrl = (region: Region) => `${MAIN_REGION.base}/?lv=${region.id}`;
 export const regionById = (id: string) => REGIONS.find((r) => r.id === id);
 
 /**

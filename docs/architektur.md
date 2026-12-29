@@ -8,16 +8,19 @@ Quellen                          Scraper (Node/TS)               Speicher       
 tfvb.de (SportsManager)  ──┐
 LV-Seiten (SportsManager)──┼──►  src/scraper/main.ts      ──►  db-<wertung>.sqlite  ──┐
 btfv.de (Sport-Director) ──┼──►  src/scraper/sportdirector.ts                         ├─►  src/pages/** ─► dist/ ─► GitHub Pages
-Kickertool (DTFB-Kalender)─┴──►  src/scraper/national.ts  ──►  db-de.sqlite          ─┘                         (elo.tfcb.de)
+Kickertool (DTFB-Kalender)─┴──►  src/scraper/national.ts  ──►  db-gesamt.sqlite      ─┘                         (elo.tfcb.de)
                                                               de-cache.sqlite (Kickertool)
 ```
 
-- Jede **Wertung** (Berlin, jeder Landesverband, Deutschland) hat eine eigene SQLite-
-  Datenbank mit demselben Schema (docs/daten.md).
+- **Eine Wertung** (seit 12/2026, `/de/`): `national.ts --all-players` baut aus allen
+  Landesverbands-Datenbanken und Kickertool `db-gesamt.sqlite`; die Landesverbände sind
+  ihr Filter. Jede Landesverbands-Datenbank hat dasselbe Schema (docs/daten.md), wird
+  aber nicht mehr als eigene Seite gebaut; ihre alten Adressen leiten weiter.
 - Der **Scraper** lädt neue Spiele, speichert sie und rechnet die ELO-Tabellen neu
   (`ScraperDatabase.recompute`, Engine in `src/scraper/elo-engine.ts`).
 - Die **Seite** ist rein statisch. Astro liest beim Build alle vorhandenen Datenbanken
-  und erzeugt pro Wertung Rangliste, Spielerliste, Spielerseiten, Wrapped und JSON.
+  (`db-gesamt.sqlite`, für den Telegram-Bot `db-tfvb.sqlite`) und erzeugt Rangliste,
+  Spielerliste, Spielerseiten, Wrapped, JSON und die Weiterleitungen der alten Adressen.
 - **GitHub Actions** machen das mehrmals täglich (docs/betrieb.md). Datenbanken liegen
   als Release-Assets im privaten Repo `robinboehm/kicker-elo-data`.
 - **Telegram**: ein n8n-Workflow (außerhalb des Repos) liest `/changes.json`,
@@ -55,9 +58,10 @@ Kickertool (DTFB-Kalender)─┴──►  src/scraper/national.ts  ──►  d
 | `.github/scripts/` | `data.sh` (Datenbanken holen/ablegen), `scrape-landesverband.sh` |
 | `docs/` | Diese Dokumentation; `docs/superpowers/specs/` enthält Entwurfsnotizen (Wrapped) |
 
-## Wertungen (Regionen)
+## Landesverbände (Regionen)
 
-Eine Wertung ist ein Eintrag in `REGIONS` (`src/regions.ts`). Neue Wertung anlegen:
+Ein Landesverband ist ein Eintrag in `REGIONS` (`src/regions.ts`); der Eintrag `de`
+(`unified: true`) ist die eine Wertung. Neuen Landesverband anlegen:
 
 1. Datenquelle anbinden (docs/scraper.md): Eintrag in `src/scraper/sites.ts` und
    `sources/<id>-league.sources`, oder eigener Crawler wie `sportdirector.ts`.
@@ -68,5 +72,6 @@ Eine Wertung ist ein Eintrag in `REGIONS` (`src/regions.ts`). Neue Wertung anleg
 4. Erstabzug lokal (alle Saisons), `verify:elo`, als `db-<id>.sqlite.gz` in den Branch
    `seed` des privaten Daten-Repos (docs/daten.md), dann `update.yml` mit `notify=false`.
 
-Freischalten: `hidden: false` setzen. Erst dann taucht die Wertung in Navigation und
-Startseite auf und wird indexiert.
+Freischalten: `hidden: false` setzen. Erst dann taucht der Verband als Filter, auf der
+Startseite und mit Weiterleitungen auf. Seine Spiele fließen in die eine Wertung, sobald
+seine Datenbank in `update.yml` an `national.ts` geht (auch versteckt: vorher abstimmen).

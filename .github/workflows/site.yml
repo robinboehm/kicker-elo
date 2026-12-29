@@ -32,7 +32,7 @@ env:
 jobs:
   site:
     runs-on: ubuntu-latest
-    timeout-minutes: 50 # about 16 min, plus 10 for the preview /gesamt/
+    timeout-minutes: 50 # the one rating: about 25 min
     # one deployment at a time, so an older build never overwrites a newer one
     concurrency:
       group: site
@@ -64,13 +64,16 @@ jobs:
           .github/scripts/data.sh get "$DB.gz"
           gunzip "$DB.gz"
 
-      # the other ratings (src/regions.ts): every database that is stored is built,
-      # hidden ones under their URL only (not linked, not indexed); a missing one is left out
-      - name: Download other ratings
+      # the one rating (src/regions.ts, /de/, private release); the Landesverbände are only its
+      # filter, their databases are not needed here (Berlin above: JSON for the Telegram bot)
+      - name: Download the rating
         run: |
-          for db in $(grep -oE "db-[a-z-]+\.sqlite" src/regions.ts | sort -u | grep -vx "$DB"); do
-            .github/scripts/data.sh get "$db.gz" && gunzip "$db.gz" || echo "$db not available"
-          done
+          .github/scripts/data.sh get db-gesamt.sqlite.gz && gunzip db-gesamt.sqlite.gz
+          # player indexes of the unrated games (older databases lack them; the player pages need them)
+          sqlite3 db-gesamt.sqlite 'CREATE INDEX IF NOT EXISTS unrated_p1_index ON unrated_matches(p1);
+            CREATE INDEX IF NOT EXISTS unrated_p2_index ON unrated_matches(p2);
+            CREATE INDEX IF NOT EXISTS unrated_p11_index ON unrated_matches(p11);
+            CREATE INDEX IF NOT EXISTS unrated_p22_index ON unrated_matches(p22);'
 
       - name: Download ELO changes of the last update (/changes.json)
         run: |

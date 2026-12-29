@@ -1,9 +1,17 @@
 ---
 import WrappedPage, { wrappedPaths } from '../../../../../views/WrappedPage.astro';
+import MovedRedirect from '../../../../../views/MovedRedirect.astro';
 import { builtRegions } from '../../../../../regions';
+import { WRAPPED_YEARS, legacyPlayerPaths, wrappedTarget } from '../../../../../views/legacy';
 
 export function getStaticPaths() {
-  return builtRegions().filter((r) => r.wrapped).flatMap((region) => wrappedPaths(region, { region: region.id }));
+  return [
+    ...builtRegions().filter((r) => r.wrapped).flatMap((region) => wrappedPaths(region, { region: region.id })),
+    // old Wrapped links of the Landesverbände (shared on social media)
+    ...WRAPPED_YEARS.flatMap((year) => legacyPlayerPaths().map(({ region, id }) => ({
+      params: { region: region.id, id: String(id), year: String(year) }, props: { target: wrappedTarget(region, id, year), year } }))),
+  ];
 }
+const props = Astro.props as any;
 ---
-<WrappedPage {...Astro.props} />
+{props.target ? <MovedRedirect target={props.target} title={`Kicker Wrapped ${props.year}`} /> : <WrappedPage {...props} />}

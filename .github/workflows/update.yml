@@ -19,7 +19,7 @@
 #                        below, src/scraper/sites.ts), e.g. db-mtfv.sqlite.gz
 #   db-de.sqlite.gz      Deutschland (DTFB calendar via Kickertool + the Landesverbände above,
 #                        players by DTFB license); de-cache.sqlite.gz keeps the Kickertool downloads
-#   db-gesamt.sqlite.gz  preview: one rating for everyone (also without license), /gesamt/
+#   db-gesamt.sqlite.gz  the one rating for everyone (also without license), shown under /de/
 name: Update ratings and deploy
 
 on:
@@ -169,13 +169,13 @@ jobs:
           sqlite3 db-de.sqlite 'VACUUM'
           gzip -9 -k -f db-de.sqlite de-cache.sqlite
           .github/scripts/data.sh put db-de.sqlite.gz de-cache.sqlite.gz
-          # preview (/gesamt/, hidden): one rating for everyone, also players without license
+          # the one rating of the site (/de/): everyone, also players without license
           npx tsx src/scraper/national.ts db-gesamt.sqlite --cache de-cache.sqlite --no-fetch --all-players "${regions[@]}" &&
             npm run verify:elo -- db-gesamt.sqlite &&
             sqlite3 db-gesamt.sqlite 'VACUUM' &&
             gzip -9 -k -f db-gesamt.sqlite &&
             .github/scripts/data.sh put db-gesamt.sqlite.gz ||
-            echo "::warning::preview rating (db-gesamt) failed"
+            echo "::error::the rating (db-gesamt) failed, the site keeps the last one"
 
   site:
     needs: update

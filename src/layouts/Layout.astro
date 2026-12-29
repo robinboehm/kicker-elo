@@ -1,5 +1,6 @@
 ---
 import { builtRegions, type Region } from '../regions';
+import { VERSION } from '../version';
 
 export interface Props {
   title: string;
@@ -24,7 +25,8 @@ const tabs = region ? builtRegions().filter((r) => !r.hidden || r === region) : 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
     {region?.hidden && <meta name="robots" content="noindex, nofollow" />}
-    {region && !region.hidden && <script is:inline define:vars={{ id: region.id }}>try { localStorage.setItem('kickerEloRegion', id); } catch {}</script>}
+    {/* "Weiter zu …" on the start page: the one rating stores its Landesverband filter itself (RankingPage) */}
+    {region && !region.hidden && !region.unified && <script is:inline define:vars={{ id: region.id }}>try { localStorage.setItem('kickerEloRegion', id); } catch {}</script>}
   </head>
   <body class="h-full bg-gray-50 font-sans antialiased">
     <div class="min-h-full">
@@ -71,9 +73,13 @@ const tabs = region ? builtRegions().filter((r) => !r.hidden || r === region) : 
       <main class="max-w-7xl mx-auto py-4 px-3 sm:py-6 sm:px-6 lg:px-8">
         <slot />
       </main>
-      <footer class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pb-6 text-sm text-gray-500 flex gap-4">
+      <footer class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pb-6 text-sm text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
         <a href="/impressum/" class="hover:text-gray-700">Impressum &amp; Datenschutz</a>
         <a href="/info/" class="hover:text-gray-700">Info</a>
+        <a href="/aenderungen/" class="hover:text-gray-700">Änderungen</a>
+        <span class="sm:ml-auto text-gray-400" title="Version: Build-Datum, Build-Nummer und Commit">
+          Version {VERSION.label}{VERSION.sha && <> · <a href={VERSION.commitUrl} class="font-mono hover:text-gray-700">{VERSION.sha}</a></>}
+        </span>
       </footer>
     </div>
     <!-- 100% privacy-first analytics -->

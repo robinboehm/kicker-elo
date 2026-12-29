@@ -1,9 +1,15 @@
 ---
 import WrappedRedirect, { wrappedRedirectPaths } from '../../../../../views/WrappedRedirect.astro';
+import MovedRedirect from '../../../../../views/MovedRedirect.astro';
 import { builtRegions } from '../../../../../regions';
+import { legacyPlayerPaths, wrappedTarget } from '../../../../../views/legacy';
 
 export function getStaticPaths() {
-  return builtRegions().filter((r) => r.wrapped).flatMap((region) => wrappedRedirectPaths(region, { region: region.id }));
+  return [
+    ...builtRegions().filter((r) => r.wrapped).flatMap((region) => wrappedRedirectPaths(region, { region: region.id })),
+    ...legacyPlayerPaths().map(({ region, id }) => ({ params: { region: region.id, id: String(id) }, props: { target: wrappedTarget(region, id) } })),
+  ];
 }
+const props = Astro.props as any;
 ---
-<WrappedRedirect {...Astro.props} />
+{props.target ? <MovedRedirect target={props.target} title="Kicker Wrapped" /> : <WrappedRedirect {...props} />}
