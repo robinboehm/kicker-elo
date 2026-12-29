@@ -54,10 +54,26 @@ const MATCHES = `
   JOIN elo_combined ec ON ec.played_match_id = pm.id`;
 
 const key = (r: any) => `${r.pid}:${r.ctype}:${r.tfvb}:${r.pos}:${r.score1}:${r.score2}`;
+/**
+ * The one rating (db-gesamt) is rebuilt every run and numbers its competitions anew: a match is
+ * identified there by day, competition name, players and score (counted, the same pairing can
+ * play twice in one tournament).
+ */
+const gesamtKey = (r: any) =>
+  `${r.pid}:${r.year}-${r.month}-${r.day}:${r.cname}:${[r.p1, r.p11].sort().join(',')}-${[r.p2, r.p22].sort().join(',')}:${r.score1}:${r.score2}`;
+const isGesamt = (db: Database.Database) =>
+  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'regional_players'").get();
 
 export function computeChanges(oldDb: Database.Database, newDb: Database.Database): PlayerChange[] {
-  const oldKeys = new Set<string>();
-  for (const r of oldDb.prepare(MATCHES).iterate() as Iterable<any>) oldKeys.add(key(r));
+  const gesamt = isGesamt(newDb);
+  const keyOf = gesamt ? gesamtKey : key;
+  const base = gesamt ? `${SITE}/de` : `${SITE}/berlin`;
+  /** key -> how often in the old database */
+  const oldKeys = new Map<string, number>();
+  for (const r of oldDb.prepare(MATCHES).iterate() as Iterable<any>) {
+    const k = keyOf(r);
+    oldKeys.set(k, (oldKeys.get(k) ?? 0) + 1);
+  }
 
   const names = new Map(
     (newDb.prepare("SELECT id, trim(firstName || ' ' || lastName) AS name FROM players").all() as any[])
@@ -67,7 +83,9 @@ export function computeChanges(oldDb: Database.Database, newDb: Database.Databas
 
   const added = new Map<number, NewMatch[]>();
   for (const r of newDb.prepare(MATCHES).iterate() as Iterable<any>) {
-    if (oldKeys.has(key(r))) continue;
+    const k = keyOf(r);
+    const left = oldKeys.get(k) ?? 0;
+    if (left > 0) { oldKeys.set(k, left - 1); continue; }
     const team1 = r.p1 === r.pid || r.p11 === r.pid;
     const own = team1 ? r.score1 : r.score2;
     const opp = team1 ? r.score2 : r.score1;
@@ -96,7 +114,7 @@ export function computeChanges(oldDb: Database.Database, newDb: Database.Databas
     const newMatches = added.get(id) ?? [];
     const changed = !b || b.combined !== after.combined || b.single !== after.single || b.double !== after.double;
     if (!changed && newMatches.length === 0) continue;
-    changes.push({ id, name: names.get(id) ?? `#${id}`, url: `${SITE}/berlin/players/${id}/`, before: b, after, newMatches });
+    changes.push({ id, name: names.get(id) ?? `#${id}`, url: `${base}/players/${id}/`, before: b, after, newMatches });
   }
   return changes.sort((a, b) => a.id - b.id);
 }

@@ -26,6 +26,7 @@ ohne der Verband, aus dessen Daten die Person kommt (Tabelle `player_regions`).
 | `/api/ranking.json`, `/api/players/<id>.json`, `/players.json`, `/players/<id>/history.json` | `pages/api/…` | JSON für den Telegram-Bot, **noch Berlin** (`db-tfvb.sqlite`), bis der Bot umgestellt ist |
 | `/api/berlin-ids.json` | `pages/api/berlin-ids.json.ts` | Berliner Id → Id in der einen Wertung (für die Umstellung der Bot-Abos) |
 | `/changes.json` | aus `public/` (vom Workflow geschrieben) | Änderungen des letzten Laufs (Berlin) |
+| `/de/changes.json` | aus `public/de/` (Release-Asset `de-changes.json`) | Änderungen des letzten Laufs in der einen Wertung, neue Ids (Telegram-Bot nach der Umstellung) |
 
 ### Alte Adressen (müssen weiter funktionieren)
 

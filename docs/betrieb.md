@@ -46,6 +46,9 @@ Das gibt es bisher **nur für Berlin** (aus `db-tfvb.sqlite`). Für die eine Wer
 Bot dieselben Daten aus `db-gesamt.sqlite` und eine Änderung in n8n; die Abos (Berliner Ids)
 werden mit `/api/berlin-ids.json` auf die neuen Ids umgeschrieben. Bis dahin zeigt die Seite
 Telegram nur für Berlin (docs/website.md).
+Die Änderungen der einen Wertung schreibt `update.yml` als `/de/changes.json` (Vergleich mit der
+`db-gesamt` des vorigen Laufs; Spiele über Tag, Turniername, Spieler:innen und Ergebnis erkannt,
+weil die Datenbank jedes Mal neu nummeriert wird).
 
 ## Fehlerbilder
 

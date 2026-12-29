@@ -170,11 +170,14 @@ jobs:
           gzip -9 -k -f db-de.sqlite de-cache.sqlite
           .github/scripts/data.sh put db-de.sqlite.gz de-cache.sqlite.gz
           # the one rating of the site (/de/): everyone, also players without license
+          # the last one, to list the ELO changes of this run (/de/changes.json, Telegram bot)
+          .github/scripts/data.sh get db-gesamt.sqlite.gz && gunzip -c db-gesamt.sqlite.gz > previous-gesamt.sqlite || true
           npx tsx src/scraper/national.ts db-gesamt.sqlite --cache de-cache.sqlite --no-fetch --all-players "${regions[@]}" &&
             npm run verify:elo -- db-gesamt.sqlite &&
+            { [ ! -s previous-gesamt.sqlite ] || npm run changes -- previous-gesamt.sqlite db-gesamt.sqlite de-changes.json; } &&
             sqlite3 db-gesamt.sqlite 'VACUUM' &&
             gzip -9 -k -f db-gesamt.sqlite &&
-            .github/scripts/data.sh put db-gesamt.sqlite.gz ||
+            .github/scripts/data.sh put db-gesamt.sqlite.gz $( [ -f de-changes.json ] && echo de-changes.json ) ||
             echo "::error::the rating (db-gesamt) failed, the site keeps the last one"
 
   site:

@@ -79,6 +79,11 @@ jobs:
         run: |
           .github/scripts/data.sh get changes.json public ||
             curl -fsS https://elo.tfcb.de/changes.json -o public/changes.json
+          # the one rating (/de/changes.json); before its first update an empty list
+          mkdir -p public/de
+          { .github/scripts/data.sh get de-changes.json . && mv de-changes.json public/de/changes.json; } ||
+            curl -fsS https://elo.tfcb.de/de/changes.json -o public/de/changes.json ||
+            echo '{"generatedAt":null,"players":[]}' > public/de/changes.json
 
       - name: Build site
         run: npm run build
