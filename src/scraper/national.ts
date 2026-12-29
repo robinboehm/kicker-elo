@@ -311,6 +311,8 @@ async function main() {
   const unlicensed = new Map<string, { first: string; last: string }>();
   /** licenses per Landesverband database (for the Landesverband filter) */
   const licensesIn = new Map<string, Set<string>>();
+  /** --all-players: every profile of each Landesverband -> its key here (for the redirects of the old pages) */
+  const regionalProfiles = new Map<string, [number, string][]>();
 
   const cache = new Database(opts.cache);
   upgradeCache(cache);
@@ -410,6 +412,7 @@ async function main() {
       sourceOf.set(l, { region, id: p.id });
     }
     licensesIn.set(region, new Set(lic.values()));
+    if (allPlayers) regionalProfiles.set(region, playerRows.map((p) => [p.id, lic.get(p.id) ?? regionalKey(region, p.id)]));
     const rows = db.prepare(`SELECT m.position, m.type AS mtype, m.score1, m.score2, m.p1, m.p2, m.p11, m.p22,
         c.id AS cid, c.tfvbId, c.type, c.name, c.year, c.month, c.day
       FROM matches m JOIN competitions c ON c.id = m.competition_id
@@ -511,6 +514,14 @@ async function main() {
         if (p) regionalName.set(l, `${p.firstName ?? ''}\u0000${p.lastName ?? ''}`);
       }
       rdb.close();
+    }
+    // old pages of the Landesverbände -> the player here (0: none, e.g. only unrated games)
+    db.exec(`CREATE TABLE IF NOT EXISTS regional_players (
+      region text NOT NULL, regional_id integer NOT NULL, player_id integer NOT NULL, primary key (region, regional_id))`);
+    for (const [region, list] of regionalProfiles) {
+      for (const [rid, key] of list) {
+        db.run('INSERT OR REPLACE INTO regional_players (region, regional_id, player_id) VALUES (?, ?, ?)', region, rid, used.has(key) ? playerIdOf(key) : 0);
+      }
     }
     for (const l of used) {
       const id = playerIdOf(l);
