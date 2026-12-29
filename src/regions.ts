@@ -28,7 +28,7 @@ export interface Region {
    * Landesverband; the Landesverband filter comes from the table player_regions.
    */
   unified?: boolean;
-  /** Kicker Wrapped (/players/<id>/wrapped/<year>/); the Telegram bot exists only for Berlin */
+  /** Kicker Wrapped (/players/<id>/wrapped/<year>/); the Telegram bot answers from the one rating */
   wrapped?: boolean;
   telegram?: boolean;
   /** for texts: "Top 5 % Berlins", "im Saarland", "aus Berliner Liga und Turnieren" */
@@ -116,7 +116,7 @@ MAIN_REGION.championship = {
   pattern: championshipOf(REGIONS.filter((r) => !r.national && r.championship).map((r) => ({ prefix: r.name, pattern: r.championship!.pattern as RegExp }))),
   short: 'LM', title: 'Landesmeistertitel',
 };
-/** Berlin: the old root URLs (/players/<id>/) and the JSON for the Telegram bot */
+/** Berlin: the old root URLs (/players/<id>/) and the old JSON (/api/…) */
 export const BERLIN = REGIONS[0];
 
 /**

@@ -17,6 +17,7 @@ export const CHANGELOG: ChangelogDay[] = [
       'Alle Spiele aus den Landesverbänden und aus Kickertool fließen in diese eine Wertung, auch von Spieler:innen ohne DTFB-Spielernummer.',
       'Alte Adressen leiten weiter: /berlin/ und die anderen Verbände führen zur gefilterten Rangliste, alte Spielerseiten und Wrapped-Links zur selben Person in der neuen Wertung.',
       'Kicker Wrapped gibt es für alle, mit einer eigenen Folie für jede Landesmeisterschaft (bisher nur die Berliner Meisterschaften).',
+      'Telegram-Bot: Er antwortet jetzt aus der einen Wertung und kennt alle Spieler:innen, nicht nur aus Berlin. „Per Telegram folgen“ steht auf jeder Spielerseite; bestehende Abos laufen weiter.',
       'Neue Seite „Änderungen“ (diese Seite) und die Versionsnummer im Footer.',
       'Turniere, die es bei Kickertool und beim Landesverband gibt, stehen auf der Spielerseite nur noch einmal, mit allen Spielen.',
     ],

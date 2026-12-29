@@ -41,11 +41,11 @@ Eingaben von `update.yml`: `refresh_days` (45), `tournament_seasons` (Berlin, `2
 ## Telegram
 
 Der Bot (`src/telegram.ts`) läuft in n8n, nicht in diesem Repo; dort liegen auch die Abos.
-n8n liest `https://elo.tfcb.de/changes.json`, `/players.json` und `/api/players/<id>.json`.
-Das gibt es bisher **nur für Berlin** (aus `db-tfvb.sqlite`). Für die eine Wertung braucht der
-Bot dieselben Daten aus `db-gesamt.sqlite` und eine Änderung in n8n; die Abos (Berliner Ids)
-werden mit `/api/berlin-ids.json` auf die neuen Ids umgeschrieben. Bis dahin zeigt die Seite
-Telegram nur für Berlin (docs/website.md).
+Seit 29.12.2026 nutzt er die eine Wertung: n8n liest `https://elo.tfcb.de/de/changes.json`,
+`/de/players.json`, `/de/api/ranking.json`, `/de/api/players/<id>.json` und
+`/de/players/<id>/history.json`. Die Abos wurden mit `/api/berlin-ids.json` auf die neuen Ids
+umgeschrieben; der Bot übersetzt damit auch alte Berliner Profil-Links, der Endpunkt muss also bleiben.
+Die Adresse der Änderungen steht fest in n8n (`changesUrl` aus dem Webhook wird nicht ausgewertet).
 Die Änderungen der einen Wertung schreibt `update.yml` als `/de/changes.json` (Vergleich mit der
 `db-gesamt` des vorigen Laufs; Spiele über Tag, Turniername, Spieler:innen und Ergebnis erkannt,
 weil die Datenbank jedes Mal neu nummeriert wird).

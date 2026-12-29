@@ -5,7 +5,7 @@ import { combinedRanks } from '../database/ranks';
 import { shapeIndices } from '../database/downsample';
 import { CURRENT_WRAPPED_YEAR, wrappedData } from '../database/wrapped';
 import { telegramFollowUrl } from '../telegram';
-import { APP_PREFIXES, BERLIN, builtRegions, regionById, REGIONS, lvName, lvRankingUrl, type Region } from '../regions';
+import { APP_PREFIXES, builtRegions, regionById, REGIONS, lvName, lvRankingUrl, type Region } from '../regions';
 
 const MAX_CHART_POINTS = 100;
 
@@ -50,8 +50,6 @@ const linked = (() => {
 })();
 // the one rating: the Landesverbände the player is listed in (links to the filtered ranking)
 const verbaende = region.unified ? db.getRegionsOf(parseInt(id!)).map(regionById).filter((r): r is Region => !!r && !r.hidden) : [];
-// the Telegram bot knows only Berlin until it moves to the one rating
-const telegram = region.telegram && (!region.unified || verbaende.includes(BERLIN));
 const peaks = db.getPlayerPeaks(parseInt(id!));
 const monthYear = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
@@ -194,7 +192,7 @@ const totalTournaments = db2Count;
           {verbaende.map((r, i) => <>{i > 0 && ', '}<a href={lvRankingUrl(r)} class="text-blue-600 hover:underline">{r.name}</a></>)}
         </p>
       )}
-      {telegram && (
+      {region.telegram && (
       <a
         href={telegramFollowUrl(`${player.firstName} ${player.lastName}`.trim())}
         target="_blank"

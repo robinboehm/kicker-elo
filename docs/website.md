@@ -1,7 +1,7 @@
 # Website
 
 Astro 5, rein statisch (`output: 'static'`), Tailwind. Gebaut wird aus `db-gesamt.sqlite`
-(die eine Wertung) und `db-tfvb.sqlite` (JSON für den Telegram-Bot) im Projektordner.
+(die eine Wertung) und `db-tfvb.sqlite` (altes Berliner JSON) im Projektordner.
 
 ## Routen
 
@@ -23,10 +23,10 @@ ohne der Verband, aus dessen Daten die Person kommt (Tabelle `player_regions`).
 | `/aenderungen/` | `pages/aenderungen.astro`, Daten `src/data/changelog.ts` | Änderungen pro Tag; Version im Footer (`src/version.ts`: Build-Datum, `GITHUB_RUN_NUMBER`, Commit) |
 | `/search.json` | `pages/search.json.ts` | Suchindex der Startseite |
 | `/info/`, `/impressum/` | `pages/info.astro`, `pages/impressum.astro` | Erklärungen, Impressum & Datenschutz |
-| `/api/ranking.json`, `/api/players/<id>.json`, `/players.json`, `/players/<id>/history.json` | `pages/api/…` | JSON für den Telegram-Bot, **noch Berlin** (`db-tfvb.sqlite`), bis der Bot umgestellt ist |
-| `/api/berlin-ids.json` | `pages/api/berlin-ids.json.ts` | Berliner Id → Id in der einen Wertung (für die Umstellung der Bot-Abos) |
+| `/api/ranking.json`, `/api/players/<id>.json`, `/players.json`, `/players/<id>/history.json` | `pages/api/…` | altes JSON, nur Berlin (`db-tfvb.sqlite`); der Telegram-Bot liest seit 29.12.2026 die Pfade unter `/de/` |
+| `/api/berlin-ids.json` | `pages/api/berlin-ids.json.ts` | Berliner Id → Id in der einen Wertung (der Telegram-Bot übersetzt damit alte Berliner Links) |
 | `/changes.json` | aus `public/` (vom Workflow geschrieben) | Änderungen des letzten Laufs (Berlin) |
-| `/de/changes.json` | aus `public/de/` (Release-Asset `de-changes.json`) | Änderungen des letzten Laufs in der einen Wertung, neue Ids (Telegram-Bot nach der Umstellung) |
+| `/de/changes.json` | aus `public/de/` (Release-Asset `de-changes.json`) | Änderungen des letzten Laufs in der einen Wertung, neue Ids (liest der Telegram-Bot) |
 
 ### Alte Adressen (müssen weiter funktionieren)
 
@@ -57,10 +57,10 @@ zeigen auf die alten Adressen.
 - Die Karte (`src/data/germany-map.json`) baut `scripts/build-map.mjs` aus Natural Earth
   (gemeinfrei). Nur neu bauen, wenn sich etwas an den Grenzen ändern soll.
 
-## Telegram bis zur Umstellung
+## Telegram
 
-Der Bot kennt nur Berlin. Darum: Banner über der Rangliste nur im Filter Berlin,
-„Per Telegram folgen“ nur auf Spielerseiten von Personen mit Verband Berlin.
+Der Bot kennt alle Spieler:innen der einen Wertung: Das Banner steht über jeder Rangliste,
+„Per Telegram folgen“ auf jeder Spielerseite (`telegram: true` in `src/regions.ts`).
 
 ## Nicht gewertete Spiele
 

@@ -141,7 +141,7 @@ db.close();
         Wer möchte, kann Spieler:innen folgen („ELO folgen &lt;Name&gt;“) und bekommt nach dem nächtlichen
         Update eine Privatnachricht, wenn sich deren Werte ändern. Dafür wird nur die Telegram-Nutzer-ID mit
         der ID der gefolgten Person gespeichert; „ELO abmelden“ löscht den Eintrag sofort.
-        Der Bot kennt derzeit nur Spieler:innen aus Berlin; die Umstellung auf die Wertung für alle folgt.
+        Der Bot kennt alle Spieler:innen der Wertung, nicht nur aus Berlin.
       </p>
       <p class="text-gray-700">
         Am schnellsten geht das über den Button <strong>„🔔 Per Telegram folgen“</strong> oben auf der Spielerseite:
@@ -152,9 +152,9 @@ db.close();
       </p>
       <p class="text-gray-700">
         Für eigene Auswertungen gibt es die komplette Spielhistorie jeder Person als JSON unter
-        <code>/de/players/&lt;id&gt;/history.json</code>. Die Daten des Bots (Berlin, bis zur Umstellung):
-        <a class="text-blue-600 hover:underline" href="/api/ranking.json">/api/ranking.json</a> und
-        <code>/api/players/&lt;id&gt;.json</code>.
+        <code>/de/players/&lt;id&gt;/history.json</code>. Die Daten des Bots:
+        <a class="text-blue-600 hover:underline" href="/de/api/ranking.json">/de/api/ranking.json</a> und
+        <code>/de/api/players/&lt;id&gt;.json</code>.
       </p>
     </section>
   </div>

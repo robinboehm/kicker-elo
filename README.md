@@ -92,11 +92,13 @@ Live unter **https://elo.tfcb.de** (GitHub Pages, Repository `robinboehm/kicker-
 
 | Pfad | Inhalt |
 |---|---|
-| `/api/ranking.json` | alle aktiven Spieler nach Kombi-ELO: Rang, ELO (Kombi/Einzel/Doppel), Spiele |
-| `/api/players/<id>.json` | ELO, Statistik, letzte 10 Wettbewerbe, alle Gegner und Partner mit Bilanz und ELO-Saldo |
-| `/berlin/players/<id>/history.json` | komplette Match-Historie (kompakt; die alte Adresse `/players/<id>/history.json` gibt es weiter) |
-| `/players.json` | Index `[id, name, elo, spiele]` für die Namenssuche |
-| `/changes.json` | Änderungen des letzten nächtlichen Laufs (für Telegram-Benachrichtigungen) |
+| `/de/api/ranking.json` | alle aktiven Spieler nach Kombi-ELO: Rang, ELO (Kombi/Einzel/Doppel), Spiele |
+| `/de/api/players/<id>.json` | ELO, Statistik, letzte 10 Wettbewerbe, alle Gegner und Partner mit Bilanz und ELO-Saldo |
+| `/de/players/<id>/history.json` | komplette Match-Historie (kompakt) |
+| `/de/players.json` | Index `[id, name, elo, spiele]` für die Namenssuche |
+| `/de/changes.json` | Änderungen des letzten nächtlichen Laufs (für Telegram-Benachrichtigungen) |
+
+Dieselben Pfade ohne `/de` gibt es weiter, nur mit Berliner Daten und alten Ids.
 
 Nach dem Deploy ruft die Action optional den n8n-Webhook aus dem Secret `N8N_WEBHOOK_URL` auf.
 Die Abos der Telegram-Benachrichtigungen liegen nur in n8n, nicht in diesem Repository.

@@ -72,9 +72,6 @@ const initialRanking = withRanks(
 
     {region.telegram && (
     <a
-      id="telegram-banner"
-      data-lv={region.unified ? 'berlin' : undefined}
-      style={region.unified ? 'display:none' : undefined}
       href={TELEGRAM_BOT_URL}
       target="_blank"
       rel="noopener"
@@ -289,9 +286,6 @@ const initialRanking = withRanks(
         const rememberLv = () => {
           // heading: the Landesverband chosen ("Kicker ELO Berlin")
           if (rankingName && lvSelect) rankingName.textContent = lvSelect.value ? lvSelect.options[lvSelect.selectedIndex].text : defaultName;
-          // the Telegram bot knows only Berlin until it moves to the one rating: banner only there
-          const banner = document.getElementById('telegram-banner');
-          if (banner && banner.dataset.lv) banner.style.display = lvSelect && lvSelect.value === banner.dataset.lv ? '' : 'none';
           try { if (lvSelect && lvSelect.value) localStorage.setItem('kickerEloRegion', lvSelect.value); } catch {}
         };
         rememberLv();

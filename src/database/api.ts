@@ -2,9 +2,10 @@ import Database from 'better-sqlite3';
 
 /**
  * Static JSON API (built with the site, no server):
- *   /api/ranking.json        all active players, ranked by combined ELO
- *   /api/players/<id>.json   ratings, stats, last competitions, head-to-head
- *   /players/<id>/history.json  full match history (see player-history.ts)
+ *   /de/api/ranking.json        all active players, ranked by combined ELO
+ *   /de/api/players/<id>.json   ratings, stats, last competitions, head-to-head
+ *   /de/players/<id>/history.json  full match history (see player-history.ts)
+ * The same without /de: Berlin only (db-tfvb.sqlite), the bot's data until 12/2026.
  * Meant for bots/agents, e.g. the Telegram bot in n8n.
  */
 import { MAIN_REGION } from '../regions';
@@ -12,7 +13,7 @@ import { MAIN_REGION } from '../regions';
 /** links in the bot data: the one rating, or Berlin (its old pages forward) */
 const siteOf = (db: Database.Database) => `https://elo.tfcb.de${db.name.endsWith(MAIN_REGION.db.replace(/^\.\//, '')) ? MAIN_REGION.base : '/berlin'}`;
 
-/** Berlin (the bot until it moves to the one rating), or the database given */
+/** Berlin (the old /api/…), or the database given */
 export function openReadonly(path = './db-tfvb.sqlite') {
   return new Database(path, { readonly: true, fileMustExist: true });
 }

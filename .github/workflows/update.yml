@@ -192,10 +192,10 @@ jobs:
       N8N_WEBHOOK_URL: ${{ secrets.N8N_WEBHOOK_URL }}
     steps:
       # Telegram notifications are sent by an n8n workflow, which reads
-      # /changes.json. Subscribers live only in n8n, not in this repository.
+      # /de/changes.json. Subscribers live only in n8n, not in this repository.
       - name: Notify n8n
         if: env.N8N_WEBHOOK_URL != '' && (github.event_name != 'workflow_dispatch' || inputs.notify)
         run: |
           curl -fsS --retry 3 -X POST "$N8N_WEBHOOK_URL" \
             -H 'Content-Type: application/json' \
-            -d '{"changesUrl":"https://elo.tfcb.de/changes.json","run":"${{ github.run_id }}"}'
+            -d '{"changesUrl":"https://elo.tfcb.de/de/changes.json","run":"${{ github.run_id }}"}'

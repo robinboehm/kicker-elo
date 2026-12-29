@@ -19,12 +19,12 @@ Kickertool (DTFB-Kalender)─┴──►  src/scraper/national.ts  ──►  d
 - Der **Scraper** lädt neue Spiele, speichert sie und rechnet die ELO-Tabellen neu
   (`ScraperDatabase.recompute`, Engine in `src/scraper/elo-engine.ts`).
 - Die **Seite** ist rein statisch. Astro liest beim Build alle vorhandenen Datenbanken
-  (`db-gesamt.sqlite`, für den Telegram-Bot `db-tfvb.sqlite`) und erzeugt Rangliste,
+  (`db-gesamt.sqlite`, für das alte Berliner JSON `db-tfvb.sqlite`) und erzeugt Rangliste,
   Spielerliste, Spielerseiten, Wrapped, JSON und die Weiterleitungen der alten Adressen.
 - **GitHub Actions** machen das mehrmals täglich (docs/betrieb.md). Datenbanken liegen
   als Release-Assets im privaten Repo `robinboehm/kicker-elo-data`.
-- **Telegram**: ein n8n-Workflow (außerhalb des Repos) liest `/changes.json`,
-  `/players.json` und `/api/...` und schickt Benachrichtigungen. Bisher nur Berlin.
+- **Telegram**: ein n8n-Workflow (außerhalb des Repos) liest `/de/changes.json`,
+  `/de/players.json` und `/de/api/...` und schickt Benachrichtigungen.
 
 ## Verzeichnisse
 
