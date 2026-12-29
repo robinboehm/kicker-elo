@@ -325,11 +325,11 @@ async function main() {
 
   // ---- Kickertool
   const kt = cache.prepare('SELECT id, day, name, page, games, names, disciplines FROM kickertool WHERE day > 0 ORDER BY day, id').all() as any[];
-  const ktIndex = new Map<string, { day: number; t: string }[]>(); // pairKey -> days and tournaments, for de-duplication
+  const ktIndex = new Map<string, { day: number; t: string; comp: string }[]>(); // pairKey -> days and tournaments, for de-duplication
   /** Kickertool tournaments also in a Landesverband database: their unrated games are not shown again */
   const ktInLv = new Set<string>();
   /** --all-players: name pair key -> Kickertool games (to skip unrated Landesverband games counted or shown from Kickertool) */
-  const ktByName = new Map<string, { day: number; t: string; rated: boolean }[]>();
+  const ktByName = new Map<string, { day: number; t: string; rated: boolean; comp: string }[]>();
   /** license -> DTFB categories in its newest Kickertool tournament (for src/database/categories.ts) */
   const dtfbCategories = new Map<string, { cats: string[]; day: number }>();
   for (const t of kt) {
@@ -352,15 +352,16 @@ async function main() {
       const name = disciplineCompetitionName(competition, disciplines[d] ?? '', disciplines.length);
       const rated = [...a, ...b].every(isLicense);
       const unrated = rated ? undefined : [...a, ...b].map((x) => splitKtName(ktNames[x] ?? '').join(' ').trim() || '?');
-      games.push({ day: t.day, type: CompetitionType.Tournament, competition: `kt:${t.id}:${d}\t${name}`, key: t.id, a, b, s1, s2, unrated });
+      const comp = `kt:${t.id}:${d}\t${name}`;
+      games.push({ day: t.day, type: CompetitionType.Tournament, competition: comp, key: t.id, a, b, s1, s2, unrated });
       if (allPlayers) {
         const nm = (x: string) => splitKtName(ktNames[x] ?? '').join(' ');
         const nk = namePairKey(a.map(nm), b.map(nm));
-        (ktByName.get(nk) ?? ktByName.set(nk, []).get(nk)!).push({ day: dayNumber(t.day), t: t.id, rated });
+        (ktByName.get(nk) ?? ktByName.set(nk, []).get(nk)!).push({ day: dayNumber(t.day), t: t.id, rated, comp });
       }
       if (!rated) continue;
       const k = pairKey(a, b);
-      (ktIndex.get(k) ?? ktIndex.set(k, []).get(k)!).push({ day: dayNumber(t.day), t: t.id });
+      (ktIndex.get(k) ?? ktIndex.set(k, []).get(k)!).push({ day: dayNumber(t.day), t: t.id, comp });
     }
   }
   const ktGames = games.filter((g) => !g.unrated).length;
@@ -393,6 +394,12 @@ async function main() {
   const byName = matchByName(regionalPlayers, new Map([...names].map(([l, n]) => [l, n.name])));
 
   let lvGames = 0, duplicates = 0;
+  /** Landesverband competition -> Kickertool competitions its games were found in (same tournament) */
+  const lvInKt = new Map<string, Map<string, number>>();
+  const sameTournament = (key: string, comp: string) => {
+    const m = lvInKt.get(key) ?? lvInKt.set(key, new Map()).get(key)!;
+    m.set(comp, (m.get(comp) ?? 0) + 1);
+  };
   for (const spec of opts.region as string[]) {
     const [regionSpec, path] = spec.split('=');
     const [region, regionName = regionById(region)?.name ?? region] = regionSpec.split(':');
@@ -442,6 +449,7 @@ async function main() {
         const k = kts ? kts.findIndex((d) => Math.abs(d.day - dayNumber(day)) <= 1) : -1;
         if (k >= 0) {
           const [hit] = kts!.splice(k, 1);
+          sameTournament(`${region}:${r.cid}`, hit.comp);
           if (hit.rated) { unratedCounted++; continue; }
           ktInLv.add(hit.t);
         }
@@ -469,7 +477,7 @@ async function main() {
       // already counted from a Kickertool tournament?
       const days = ktIndex.get(pairKey(a, b));
       const i = days ? days.findIndex(d => Math.abs(d.day - dayNumber(day)) <= 1) : -1;
-      if (i >= 0) { ktInLv.add(days![i].t); days!.splice(i, 1); duplicates++; continue; }
+      if (i >= 0) { sameTournament(`${region}:${r.cid}`, days![i].comp); ktInLv.add(days![i].t); days!.splice(i, 1); duplicates++; continue; }
       const imported = r.tfvbId < 0 ? ktCompetition.get(r.tfvbId) : undefined;
       if (imported) ktInLv.add(imported.t);
       const competition = imported?.competition ?? `${region}:${r.cid}\t${regionName}: ${r.name}`;
@@ -480,6 +488,26 @@ async function main() {
       (allPlayers ? `, ${shownUnrated} shown unrated (${unratedCounted} rated from Kickertool)` : ''));
     lvGames += n;
     db.close();
+  }
+
+  // --all-players: a Landesverband tournament that is also in Kickertool (enough of its games
+  // found there) keeps its remaining games (other pairings, players without license) in the
+  // Kickertool tournament, so it is listed once on the player pages
+  if (allPlayers) {
+    let moved = 0;
+    const target = new Map<string, string>();
+    const left = new Map<string, number>();
+    for (const g of games) if (lvInKt.has(g.key)) left.set(g.key, (left.get(g.key) ?? 0) + 1);
+    for (const [key, hits] of lvInKt) {
+      const [comp, n] = [...hits].sort((x, y) => y[1] - x[1])[0];
+      // not by chance: at least two games and a third of the tournament found there
+      if (n >= 2 && n * 3 >= n + (left.get(key) ?? 0)) target.set(key, comp);
+    }
+    for (const g of games) {
+      const comp = target.get(g.key);
+      if (comp && g.competition.startsWith(`${g.key}\t`)) { g.competition = comp; moved++; }
+    }
+    console.log(`${target.size} Landesverband tournaments also in Kickertool: ${moved} remaining games listed there`);
   }
 
   // ---- build

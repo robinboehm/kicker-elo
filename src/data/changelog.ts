@@ -18,6 +18,7 @@ export const CHANGELOG: ChangelogDay[] = [
       'Alte Adressen leiten weiter: /berlin/ und die anderen Verbände führen zur gefilterten Rangliste, alte Spielerseiten und Wrapped-Links zur selben Person in der neuen Wertung.',
       'Kicker Wrapped gibt es für alle, mit einer eigenen Folie für jede Landesmeisterschaft (bisher nur die Berliner Meisterschaften).',
       'Neue Seite „Änderungen“ (diese Seite) und die Versionsnummer im Footer.',
+      'Turniere, die es bei Kickertool und beim Landesverband gibt, stehen auf der Spielerseite nur noch einmal, mit allen Spielen.',
     ],
   },
   {
