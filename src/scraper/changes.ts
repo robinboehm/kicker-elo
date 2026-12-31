@@ -64,7 +64,11 @@ const gesamtKey = (r: any) =>
 const isGesamt = (db: Database.Database) =>
   !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'regional_players'").get();
 
-export function computeChanges(oldDb: Database.Database, newDb: Database.Database): PlayerChange[] {
+/** older games added late (re-read seasons, late results) change the ELO but are not listed as new */
+export const RECENT_DAYS = 30;
+
+export function computeChanges(oldDb: Database.Database, newDb: Database.Database, now = new Date()): PlayerChange[] {
+  const since = new Date(now.getTime() - RECENT_DAYS * 86_400_000).toISOString().slice(0, 10);
   const gesamt = isGesamt(newDb);
   const keyOf = gesamt ? gesamtKey : key;
   const base = gesamt ? `${SITE}/de` : `${SITE}/berlin`;
@@ -92,9 +96,11 @@ export function computeChanges(oldDb: Database.Database, newDb: Database.Databas
     const double = r.mtype === 2;
     const partner = !double ? null : team1 ? (r.p1 === r.pid ? r.p11 : r.p1) : (r.p2 === r.pid ? r.p22 : r.p2);
     const opponents = (team1 ? [r.p2, r.p22] : [r.p1, r.p11]).slice(0, double ? 2 : 1);
+    const date = `${r.year}-${String(r.month).padStart(2, '0')}-${String(r.day).padStart(2, '0')}`;
+    if (date < since) continue;
     const list = added.get(r.pid) ?? [];
     list.push({
-      date: `${r.year}-${String(r.month).padStart(2, '0')}-${String(r.day).padStart(2, '0')}`,
+      date,
       competition: r.cname,
       type: double ? 'Doppel' : 'Einzel',
       score: `${own}:${opp}`,
