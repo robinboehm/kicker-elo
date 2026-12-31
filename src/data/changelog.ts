@@ -11,6 +11,14 @@ export interface ChangelogDay {
 
 export const CHANGELOG: ChangelogDay[] = [
   {
+    date: '2026-12-31',
+    items: [
+      'Telegram-Nachrichten nennen jetzt je Turnier Datum, Name, Spiele und den Endplatz (bei KO-Runden mit Profi/Amateur die Gruppe).',
+      'Telegram meldet nur noch Spiele der letzten 30 Tage als neu; nachgetragene alte Spiele ändern nur die ELO.',
+      'Fehler behoben: Die Benachrichtigung konnte die Änderungen des vorigen Updates verschicken und neue Spiele auslassen.',
+    ],
+  },
+  {
     date: '2026-12-29',
     items: [
       'Eine Wertung für alle: Es gibt nur noch eine ELO-Rangliste für ganz Deutschland. Jede:r hat überall denselben ELO-Wert; die Landesverbände sind ein Filter („Landesverband: Berlin“) mit eigener Platzierung.',

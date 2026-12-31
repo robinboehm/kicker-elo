@@ -115,15 +115,20 @@ const berlinDay = (iso: string) => {
  * The Germany-wide rating uses only games in which every player has a license.
  */
 export type CompactGame = [string[], string[], number, number];
-/** cache format: 2 = with disciplines and players without license, 3 = with the DTFB categories of players */
-export const CACHE_VERSION = 3;
+/**
+ * One final place: discipline index, place, players of the entry, bracket ("Amateur") when the last
+ * stage has several (the place counts within it).
+ */
+export type CompactPlace = [number, number, string[], string];
+/** cache format: 2 = with disciplines and players without license, 3 = with the DTFB categories of players, 4 = with final places */
+export const CACHE_VERSION = 4;
 /** the oldest cache format the Landesverband import can read */
 export const CACHE_VERSION_GAMES = 2;
 export const isLicense = (id: string) => LICENSE.test(id);
 
 /** The games of one Kickertool tournament export, in playing order. */
 export function compactTournament(json: any, fallbackDate: string):
-  { day: number; name: string; games: CompactGame[]; names: Record<string, string>; disciplines: string[] } | null {
+  { day: number; name: string; games: CompactGame[]; names: Record<string, string>; disciplines: string[]; places: CompactPlace[] } | null {
   const t = json?.tournaments?.[0];
   const played = (json?.matches ?? []).filter((m: any) => m.state === 'played' && m.entries?.length === 2);
   if (!t) return null;
@@ -174,7 +179,54 @@ export function compactTournament(json: any, fallbackDate: string):
     // player without DTFB number: a free-text name ("Karl Rothörl")
     else if (e.type === 'player_name' && e.name) names[e._id] = String(e.name).replace(/\s+/g, ' ').trim();
   }
-  return { day: start ? berlinDay(start) : 0, name: String(t.name ?? ''), games, names, disciplines };
+  return { day: start ? berlinDay(start) : 0, name: String(t.name ?? ''), games, names, disciplines,
+    places: finalPlaces(json, side, disciplineOfStage) };
+}
+
+/**
+ * Final standings per discipline: the last stage decides (an elimination's result, else the rank,
+ * per bracket); entries that did not reach it follow, in the order of the stage before.
+ */
+function finalPlaces(json: any, side: (x: any) => string[], disciplineOfStage: Map<string, number>): CompactPlace[] {
+  const standings = (json?.standings ?? []).filter((x: any) => !x.deactivated && x.entryId);
+  const stages = [...(json?.stages ?? [])].sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+  const groupName = new Map<string, string>((json?.groups ?? []).map((g: any) => [g._id, String(g.name ?? '')]));
+  const groupOrder = new Map<string, number>((json?.groups ?? []).map((g: any) => [g._id, g.order ?? 0]));
+  const out: CompactPlace[] = [];
+  const byDiscipline = new Map<number, any[]>();
+  for (const st of stages) {
+    const d = disciplineOfStage.get(st._id) ?? 0;
+    (byDiscipline.get(d) ?? byDiscipline.set(d, []).get(d)!).push(st);
+  }
+  for (const [d, list] of byDiscipline) {
+    const placed = new Set<string>();
+    let offset = 0;
+    for (const st of [...list].reverse()) {
+      const rows = standings.filter((x: any) => x.stageId === st._id && !placed.has(x.entryId));
+      if (!rows.length) continue;
+      const place = (x: any) => (x.result > 0 ? x.result : x.rank > 0 ? x.rank : 0);
+      const groups = [...new Set<string>(rows.map((x: any) => x.groupId))].sort((a, b) => (groupOrder.get(a) ?? 0) - (groupOrder.get(b) ?? 0));
+      const last = placed.size === 0;
+      if (last && groups.length > 1) {
+        // several brackets (Profi / Amateur): place within the bracket
+        for (const g of groups) for (const x of rows.filter((r: any) => r.groupId === g)) {
+          if (place(x) > 0) out.push([d, place(x), side(x.entryId), groupName.get(g) ?? '']);
+          placed.add(x.entryId);
+        }
+        offset = Infinity; // places below several brackets are not defined
+        continue;
+      }
+      if (offset === Infinity) break;
+      const ranked = rows.filter((x: any) => place(x) > 0).sort((a: any, b: any) => place(a) - place(b));
+      for (const x of ranked) {
+        const p = last ? place(x) : offset + 1 + ranked.filter((y: any) => place(y) < place(x)).length;
+        out.push([d, p, side(x.entryId), '']);
+        placed.add(x.entryId);
+      }
+      offset = placed.size;
+    }
+  }
+  return out;
 }
 
 const CACHE_SCHEMA = `CREATE TABLE IF NOT EXISTS kickertool (
@@ -186,6 +238,7 @@ export function upgradeCache(cache: Database.Database) {
   const cols = new Set((cache.prepare('PRAGMA table_info(kickertool)').all() as any[]).map(c => c.name));
   if (!cols.has('disciplines')) cache.exec("ALTER TABLE kickertool ADD COLUMN disciplines text NOT NULL DEFAULT '[\"\"]'");
   if (!cols.has('v')) cache.exec('ALTER TABLE kickertool ADD COLUMN v integer NOT NULL DEFAULT 1');
+  if (!cols.has('places')) cache.exec("ALTER TABLE kickertool ADD COLUMN places text NOT NULL DEFAULT '[]'");
 }
 
 /** DTFB categories in a cached name ("First\tLast\tmen,senior"), [] if not known */
@@ -221,7 +274,9 @@ async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: 
     }
   }
   const known = new Map((cache.prepare('SELECT id, updated_at, v FROM kickertool').all() as any[]).map(r => [r.id, r]));
-  const put = cache.prepare('INSERT OR REPLACE INTO kickertool (id, updated_at, day, name, page, games, names, disciplines, v) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const put = cache.prepare('INSERT OR REPLACE INTO kickertool (id, updated_at, day, name, page, games, names, disciplines, v, places) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  // newest first: an older format is read again for recent tournaments before old ones
+  list.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
   const seen = new Set<string>();
   let fetched = 0, failed = 0, upgrades = 0, outdated = 0;
   for (const t of list) {
@@ -237,7 +292,7 @@ async function syncCalendar(cache: Database.Database, dl: Downloader, fromYear: 
     try {
       const c = compactTournament(JSON.parse(await dl.fetchText(`${KICKERTOOL_API}/tournaments/${encodeURIComponent(t._id)}`)), t.date);
       put.run(t._id, t.updatedAt, c?.day ?? 0, c?.name ?? t.name ?? '', t.resultPage?.name ?? '', JSON.stringify(c?.games ?? []),
-        JSON.stringify(c?.names ?? {}), JSON.stringify(c?.disciplines ?? ['']), CACHE_VERSION);
+        JSON.stringify(c?.names ?? {}), JSON.stringify(c?.disciplines ?? ['']), CACHE_VERSION, JSON.stringify(c?.places ?? []));
       fetched++;
       if (fetched % 100 === 0) console.log(`${fetched} tournaments downloaded`);
     } catch (e) {
@@ -324,7 +379,11 @@ async function main() {
   let games: Game[] = [];
 
   // ---- Kickertool
-  const kt = cache.prepare('SELECT id, day, name, page, games, names, disciplines FROM kickertool WHERE day > 0 ORDER BY day, id').all() as any[];
+  const kt = cache.prepare('SELECT id, day, name, page, games, names, disciplines, places FROM kickertool WHERE day > 0 ORDER BY day, id').all() as any[];
+  /** final standings to store: competition here -> places (player keys as in the games) */
+  const standings = new Map<string, { place: number; keys: string[]; bracket: string; kt: boolean }[]>();
+  const addStanding = (competition: string, place: number, keys: string[], bracket: string, kt: boolean) =>
+    (standings.get(competition) ?? standings.set(competition, []).get(competition)!).push({ place, keys, bracket, kt });
   const ktIndex = new Map<string, { day: number; t: string; comp: string }[]>(); // pairKey -> days and tournaments, for de-duplication
   /** Kickertool tournaments also in a Landesverband database: their unrated games are not shown again */
   const ktInLv = new Set<string>();
@@ -347,6 +406,9 @@ async function main() {
     }
     const competition = t.page && !String(t.name).includes(t.page) ? `${t.name} (${t.page})` : String(t.name);
     const disciplines: string[] = JSON.parse(t.disciplines ?? '[""]');
+    for (const [d, place, keys, bracket] of JSON.parse(t.places ?? '[]') as CompactPlace[]) {
+      addStanding(`kt:${t.id}:${d}\t${disciplineCompetitionName(competition, disciplines[d] ?? '', disciplines.length)}`, place, keys, bracket, true);
+    }
     for (const [a, b, r, d = 0] of list) {
       const [s1, s2] = r === 0.5 ? [1, 1] : r === 1 ? [1, 0] : [0, 1];
       const name = disciplineCompetitionName(competition, disciplines[d] ?? '', disciplines.length);
@@ -394,6 +456,7 @@ async function main() {
   const byName = matchByName(regionalPlayers, new Map([...names].map(([l, n]) => [l, n.name])));
 
   let lvGames = 0, duplicates = 0;
+  const lvPlacements: { key: string; place: number; player: string }[] = [];
   /** Landesverband competition -> Kickertool competitions its games were found in (same tournament) */
   const lvInKt = new Map<string, Map<string, number>>();
   const sameTournament = (key: string, comp: string) => {
@@ -419,6 +482,12 @@ async function main() {
       sourceOf.set(l, { region, id: p.id });
     }
     licensesIn.set(region, new Set(lic.values()));
+    // final standings of the Landesverband (tfvb.de): kept by its competition, placed below
+    if (allPlayers && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'placements'").get()) {
+      for (const r of db.prepare('SELECT competition_id AS cid, place, player_id AS pid FROM placements').all() as any[]) {
+        lvPlacements.push({ key: `${region}:${r.cid}`, place: r.place, player: lic.get(r.pid) ?? regionalKey(region, r.pid) });
+      }
+    }
     if (allPlayers) regionalProfiles.set(region, playerRows.map((p) => [p.id, lic.get(p.id) ?? regionalKey(region, p.id)]));
     const rows = db.prepare(`SELECT m.position, m.type AS mtype, m.score1, m.score2, m.p1, m.p2, m.p11, m.p22,
         c.id AS cid, c.tfvbId, c.type, c.name, c.year, c.month, c.day
@@ -608,6 +677,30 @@ async function main() {
       else db.addDoubleMatch(cid, pos, g.s1, g.s2, playerIdOf(g.a[0]), playerIdOf(g.a[1]), playerIdOf(g.b[0]), playerIdOf(g.b[1]));
     }
     for (const [cid, list] of unratedOf) db.setUnratedMatches(cid, list);
+    // final standings: Kickertool's, else the Landesverband's (in the competition its games are listed in)
+    if (allPlayers) {
+      const competitionOfKey = new Map<string, string>();
+      for (const g of games) if (!competitionOfKey.has(g.key)) competitionOfKey.set(g.key, g.competition);
+      for (const p of lvPlacements) {
+        const competition = competitionOfKey.get(p.key);
+        if (competition) addStanding(competition, p.place, [p.player], '', false);
+      }
+      db.exec('ALTER TABLE placements ADD COLUMN bracket text');
+      let placed = 0;
+      for (const [competition, list] of standings) {
+        const cid = comps.get(competition);
+        if (cid == null) continue;
+        const fromKt = list.some((x) => x.kt);
+        for (const x of [...list].sort((a, b) => a.place - b.place)) {
+          if (fromKt && !x.kt) continue;
+          for (const k of x.keys) if (used.has(k)) {
+            db.run('INSERT OR IGNORE INTO placements (competition_id, place, player_id, bracket) VALUES (?, ?, ?, ?)', cid, x.place, playerIdOf(k), x.bracket || null);
+            placed++;
+          }
+        }
+      }
+      console.log(`${placed} final places stored`);
+    }
     console.log(`Built: ${comps.size} competitions, ${games.filter((g) => !g.unrated).length} games, ${unratedCount} shown unrated (${ktGames} Kickertool, ${lvGames} Landesverbände, ${duplicates} duplicates skipped), ${used.size} players`);
   });
   db.recompute();

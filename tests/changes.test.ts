@@ -37,4 +37,7 @@ test('only games of the last 30 days are listed as new; older ones only change t
   const ada = changes.find((p) => p.id === 1)!;
   assert.deepEqual(ada.newMatches.map((m) => m.competition), ['Mittwochs BYP']);
   assert.notDeepEqual(ada.before, ada.after);
+  assert.equal(ada.events.length, 1);
+  assert.equal(ada.events[0].competition, 'Mittwochs BYP');
+  assert.equal(ada.events[0].games, 1);
 });

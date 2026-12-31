@@ -47,7 +47,7 @@ Seit 29.12.2026 nutzt er die eine Wertung: n8n liest `https://elo.tfcb.de/de/cha
 umgeschrieben; der Bot übersetzt damit auch alte Berliner Profil-Links, der Endpunkt muss also bleiben.
 Die Adresse der Änderungen steht fest in n8n (`changesUrl` aus dem Webhook wird nicht ausgewertet).
 Die Änderungen der einen Wertung schreibt `update.yml` als `/de/changes.json` (Vergleich mit der
-`db-gesamt` des vorigen Laufs; Spiele über Tag, Turniername, Spieler:innen und Ergebnis erkannt,
+`db-gesamt` des vorigen Laufs; Spiele über Tag, Spieler:innen und Ergebnis erkannt,
 weil die Datenbank jedes Mal neu nummeriert wird).
 
 ## Fehlerbilder
