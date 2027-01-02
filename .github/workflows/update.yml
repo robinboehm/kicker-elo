@@ -196,6 +196,14 @@ jobs:
       - name: Notify n8n
         if: env.N8N_WEBHOOK_URL != '' && (github.event_name != 'workflow_dispatch' || inputs.notify)
         run: |
+          # GitHub Pages serves the new deployment only after a while: wait until
+          # /de/changes.json is the one of this run, else n8n would send the last run's
+          for i in $(seq 1 40); do
+            run=$(curl -fsS "https://elo.tfcb.de/de/changes.json?run=${{ github.run_id }}-$i" | jq -r '.run // empty' || true)
+            [ "$run" = "${{ github.run_id }}" ] && break
+            [ $i -eq 40 ] && { echo "::warning::/de/changes.json of this run is not online, no notification"; exit 0; }
+            sleep 30
+          done
           curl -fsS --retry 3 -X POST "$N8N_WEBHOOK_URL" \
             -H 'Content-Type: application/json' \
             -d '{"changesUrl":"https://elo.tfcb.de/de/changes.json","run":"${{ github.run_id }}"}'

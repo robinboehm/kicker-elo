@@ -162,6 +162,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const oldDb = new Database(oldPath, { readonly: true, fileMustExist: true });
   const newDb = new Database(newPath, { readonly: true, fileMustExist: true });
   const players = computeChanges(oldDb, newDb);
-  writeFileSync(out, JSON.stringify({ generatedAt: new Date().toISOString(), players }));
+  writeFileSync(out, JSON.stringify({ generatedAt: new Date().toISOString(), run: process.env.GITHUB_RUN_ID ?? null, players }));
   console.log(`${players.length} players with changes, ${players.reduce((n, p) => n + p.newMatches.length, 0)} new matches -> ${out}`);
 }

@@ -19,6 +19,8 @@ if ! "$here/data.sh" get "$db.gz"; then
   echo "$site: no database stored yet, skipped"; exit 0
 fi
 gunzip -f "$db.gz" || exit 1
+# the state before this run, kept next to it (db-<site>.previous.sqlite.gz) to find out what a run changed
+gzip -1 -c "$db" > "db-$site.previous.sqlite.gz"
 if [ "$site" = bayern ]; then
   # btfv.de: own league system (Sport-Director), leagues only
   npx tsx src/scraper/sportdirector.ts "$db" -t "$seasons" --refresh-days "$refresh" --licenses-max 400
@@ -43,4 +45,4 @@ fi
 npm run verify:elo -- "$db"
 sqlite3 "$db" 'VACUUM'
 gzip -9 -k -f "$db"
-"$here/data.sh" put "$db.gz"
+"$here/data.sh" put "$db.gz" "db-$site.previous.sqlite.gz"

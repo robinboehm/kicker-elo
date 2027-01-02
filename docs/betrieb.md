@@ -48,7 +48,15 @@ umgeschrieben; der Bot übersetzt damit auch alte Berliner Profil-Links, der End
 Die Adresse der Änderungen steht fest in n8n (`changesUrl` aus dem Webhook wird nicht ausgewertet).
 Die Änderungen der einen Wertung schreibt `update.yml` als `/de/changes.json` (Vergleich mit der
 `db-gesamt` des vorigen Laufs; Spiele über Tag, Spieler:innen und Ergebnis erkannt,
-weil die Datenbank jedes Mal neu nummeriert wird).
+weil die Datenbank jedes Mal neu nummeriert wird). Als neu gelten nur Spiele der letzten 30 Tage.
+Die Datei trägt die Nummer ihres Laufs (`run`). Der Job `notify` wartet, bis die Seite genau diese
+Datei ausliefert (GitHub Pages braucht nach dem Deploy eine Weile), erst dann ruft er n8n; n8n
+verschickt nichts, wenn `run` nicht zur Nummer im Webhook passt. Gemeldet werden nur gefolgte
+Personen mit neuen Spielen; reine Nachträge (ELO-Änderung ohne neue Spiele, etwa weil alte
+Spiele korrigiert wurden und sich das über die Gegner:innen fortpflanzt) werden nicht verschickt.
+
+Jeder Landesverband legt seinen Stand vor dem Lauf als `db-<id>.previous.sqlite.gz` ab, damit
+sich nachvollziehen lässt, welche Daten ein Lauf geändert hat.
 
 ## Fehlerbilder
 

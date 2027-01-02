@@ -11,6 +11,13 @@ export interface ChangelogDay {
 
 export const CHANGELOG: ChangelogDay[] = [
   {
+    date: '2027-01-02',
+    items: [
+      'Telegram meldet nur noch neue Spiele; reine Nachträge (kleine ELO-Verschiebungen durch korrigierte alte Spiele) kommen nicht mehr als Nachricht.',
+      'Fehler behoben: Telegram konnte die Änderungen des vorigen Updates statt des aktuellen verschicken.',
+    ],
+  },
+  {
     date: '2026-12-31',
     items: [
       'Telegram-Nachrichten nennen jetzt je Turnier Datum, Name, Spiele und den Endplatz (bei KO-Runden mit Profi/Amateur die Gruppe).',
